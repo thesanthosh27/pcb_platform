@@ -9,6 +9,10 @@ interface MatchedComponent {
   description?: string | null;
   tags?: string | null;
   category?: string | null;
+  mpn?: string | null;
+  manufacturer?: string | null;
+  mounting_type?: string | null;
+  pin_count?: number | null;
   packages?: string[];
 }
 
@@ -356,12 +360,22 @@ export default function AIAssistantWidget() {
                                   >
                                     <div className="min-w-0 flex-1">
                                       <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="font-bold text-slate-900 text-xs truncate group-hover:text-blue-600 transition-colors">
-                                          {comp.name}
+                                        <span className="font-mono font-bold text-slate-900 text-xs truncate group-hover:text-blue-600 transition-colors">
+                                          {comp.mpn || comp.name}
                                         </span>
                                         <span className="bg-blue-100 text-blue-700 text-[9px] font-black px-1.5 py-0.5 rounded border border-blue-200">
                                           ID #{comp.id}
                                         </span>
+                                        {comp.mounting_type && comp.mounting_type !== 'Unspecified' && (
+                                          <span className="bg-emerald-50 text-emerald-700 text-[9px] font-black px-1.5 py-0.5 rounded border border-emerald-200">
+                                            {comp.mounting_type}
+                                          </span>
+                                        )}
+                                        {comp.pin_count && (
+                                          <span className="bg-slate-100 text-slate-700 text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border border-slate-200">
+                                            {comp.pin_count}P
+                                          </span>
+                                        )}
                                         {comp.category && comp.category !== 'Other' && (
                                           <span className="bg-slate-200/80 text-slate-700 text-[9px] font-bold px-1.5 py-0.5 rounded">
                                             {comp.category}
@@ -369,8 +383,8 @@ export default function AIAssistantWidget() {
                                         )}
                                       </div>
                                       {comp.packages && comp.packages.length > 0 ? (
-                                        <p className="text-[10px] text-slate-500 truncate mt-0.5 font-medium">
-                                          Packages: {comp.packages.join(', ')}
+                                        <p className="text-[10px] font-mono text-slate-500 truncate mt-0.5 font-medium">
+                                          {comp.packages.join(' · ')}
                                         </p>
                                       ) : comp.description ? (
                                         <p className="text-[10px] text-slate-500 truncate mt-0.5 font-normal">

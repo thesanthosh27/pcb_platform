@@ -5,7 +5,13 @@ import { supabase } from '@/lib/supabase';
 import ImageCropModal from '@/components/ImageCropModal';
 import {
   COMPONENT_CATEGORIES,
+  KICAD_VERSIONS,
+  MOUNTING_TYPES,
+  PACKAGE_MOUNTING_TYPES,
+  SPEC_PRESETS,
   normalizeCategory,
+  normalizeMountingType,
+  normalizeSpecs,
   type ComponentPackageRecord,
   type ComponentRecord,
 } from '@/lib/componentCategories';
@@ -23,20 +29,33 @@ interface ComponentRequestRecord {
   completed_at?: string | null;
 }
 
+interface SpecDraft {
+  localKey: string;
+  key: string;
+  value: string;
+}
+
 interface PackageDraft {
   localKey: string;
   id?: number | string;
   package_name: string;
+  mounting_type: string;
+  pin_count: string;
+  pitch_mm: string;
+  dimensions: string;
   existing_footprint_preview_url?: string | null;
   existing_footprint_file_url?: string | null;
   existing_symbol_preview_url?: string | null;
   existing_symbol_file_url?: string | null;
+  existing_step_file_url?: string | null;
   footprintPreviewFile: File | null;
   footprintFile: File | null;
   symbolPreviewFile: File | null;
   symbolFile: File | null;
+  stepFile: File | null;
   clearSymbolPreview?: boolean;
   clearSymbolFile?: boolean;
+  clearStepFile?: boolean;
 }
 
 interface RemovedPackageRef {
@@ -55,9 +74,17 @@ export default function AdminDashboard() {
   // Form State
   const [name, setName] = useState('');
   const [category, setCategory] = useState<string>('Other');
+  const [mpn, setMpn] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
+  const [mountingType, setMountingType] = useState<string>('Unspecified');
+  const [pinCount, setPinCount] = useState<string>('');
+  const [datasheetUrl, setDatasheetUrl] = useState('');
+  const [kicadVersion, setKicadVersion] = useState<string>('KiCad 8+');
+  const [isVerified, setIsVerified] = useState<boolean>(true);
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
   const [adminSecret, setAdminSecret] = useState('');
+  const [specDrafts, setSpecDrafts] = useState<SpecDraft[]>([]);
   
   const [componentImage, setComponentImage] = useState<File | null>(null);
   const [symbolPreview, setSymbolPreview] = useState<File | null>(null);
@@ -65,6 +92,9 @@ export default function AdminDashboard() {
   
   const [symbolFile, setSymbolFile] = useState<File | null>(null);
   const [footprintFile, setFootprintFile] = useState<File | null>(null);
+  const [stepFile, setStepFile] = useState<File | null>(null);
+  const [existingStepUrl, setExistingStepUrl] = useState<string | null>(null);
+  const [clearMainStepFile, setClearMainStepFile] = useState(false);
 
   // Package Variants State
   const [packageDrafts, setPackageDrafts] = useState<PackageDraft[]>([]);
@@ -230,16 +260,42 @@ export default function AdminDashboard() {
     setCropImageSrc('');
   };
 
+  const addSpecDraft = (presetKey = '') => {
+    setSpecDrafts((prev) => [
+      ...prev,
+      {
+        localKey: `spec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        key: presetKey,
+        value: '',
+      },
+    ]);
+  };
+
+  const updateSpecDraft = (localKey: string, updates: Partial<SpecDraft>) => {
+    setSpecDrafts((prev) =>
+      prev.map((s) => (s.localKey === localKey ? { ...s, ...updates } : s))
+    );
+  };
+
+  const removeSpecDraft = (localKey: string) => {
+    setSpecDrafts((prev) => prev.filter((s) => s.localKey !== localKey));
+  };
+
   const addPackageDraft = () => {
     setPackageDrafts((prev) => [
       ...prev,
       {
         localKey: `pkg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         package_name: '',
+        mounting_type: '',
+        pin_count: '',
+        pitch_mm: '',
+        dimensions: '',
         footprintPreviewFile: null,
         footprintFile: null,
         symbolPreviewFile: null,
         symbolFile: null,
+        stepFile: null,
       },
     ]);
   };
@@ -261,6 +317,7 @@ export default function AdminDashboard() {
             draft.existing_footprint_file_url,
             draft.existing_symbol_preview_url,
             draft.existing_symbol_file_url,
+            draft.existing_step_file_url,
           ],
         },
       ]);
@@ -320,13 +377,14 @@ export default function AdminDashboard() {
           comp.footprint_preview_url,
           comp.symbol_file_url,
           comp.footprint_file_url,
+          comp.step_file_url,
         ];
 
         // Collect all associated package variant file URLs from DB before deleting
         try {
           const { data: pkgRows, error: pkgFetchErr } = await supabase
             .from('component_packages')
-            .select('symbol_preview_url, footprint_preview_url, symbol_file_url, footprint_file_url')
+            .select('*')
             .eq('component_id', comp.id);
 
           if (!pkgFetchErr && pkgRows) {
@@ -335,7 +393,8 @@ export default function AdminDashboard() {
                 pkg.symbol_preview_url,
                 pkg.footprint_preview_url,
                 pkg.symbol_file_url,
-                pkg.footprint_file_url
+                pkg.footprint_file_url,
+                pkg.step_file_url
               );
             });
           }
@@ -416,39 +475,64 @@ export default function AdminDashboard() {
     }
   };
 
+  const mapPackageToDraft = (pkg: ComponentPackageRecord): PackageDraft => ({
+    localKey: `existing_${pkg.id}`,
+    id: pkg.id,
+    package_name: pkg.package_name,
+    mounting_type: pkg.mounting_type || '',
+    pin_count: pkg.pin_count !== null && pkg.pin_count !== undefined ? String(pkg.pin_count) : '',
+    pitch_mm: pkg.pitch_mm || '',
+    dimensions: pkg.dimensions || '',
+    existing_footprint_preview_url: pkg.footprint_preview_url,
+    existing_footprint_file_url: pkg.footprint_file_url,
+    existing_symbol_preview_url: pkg.symbol_preview_url,
+    existing_symbol_file_url: pkg.symbol_file_url,
+    existing_step_file_url: pkg.step_file_url,
+    footprintPreviewFile: null,
+    footprintFile: null,
+    symbolPreviewFile: null,
+    symbolFile: null,
+    stepFile: null,
+  });
+
   const handleEditComponent = async (comp: ComponentRecord) => {
     setName(comp.name);
     setCategory(normalizeCategory(comp.category));
+    setMpn(comp.mpn || '');
+    setManufacturer(comp.manufacturer || '');
+    setMountingType(normalizeMountingType(comp.mounting_type));
+    setPinCount(comp.pin_count !== null && comp.pin_count !== undefined ? String(comp.pin_count) : '');
+    setDatasheetUrl(comp.datasheet_url || '');
+    setKicadVersion(comp.kicad_version || 'KiCad 8+');
+    setIsVerified(comp.is_verified !== false);
     setDescription(comp.description || '');
     setTags(comp.tags || '');
+    setExistingStepUrl(comp.step_file_url || null);
+    setClearMainStepFile(false);
     setEditingComponentId(comp.id);
+
+    const parsedSpecs = normalizeSpecs(comp.specs);
+    setSpecDrafts(
+      Object.entries(parsedSpecs).map(([k, v], i) => ({
+        localKey: `existing_spec_${i}_${Date.now()}`,
+        key: k,
+        value: v,
+      }))
+    );
     
     setComponentImage(null);
     setSymbolPreview(null);
     setFootprintPreview(null);
     setSymbolFile(null);
     setFootprintFile(null);
+    setStepFile(null);
     setRemovedPackages([]);
     setMessage('');
     setAdminSection('catalog');
 
     // Load existing package variants for this component
     const cachedPkgs = packagesByComponent[String(comp.id)] || [];
-    setPackageDrafts(
-      cachedPkgs.map((pkg) => ({
-        localKey: `existing_${pkg.id}`,
-        id: pkg.id,
-        package_name: pkg.package_name,
-        existing_footprint_preview_url: pkg.footprint_preview_url,
-        existing_footprint_file_url: pkg.footprint_file_url,
-        existing_symbol_preview_url: pkg.symbol_preview_url,
-        existing_symbol_file_url: pkg.symbol_file_url,
-        footprintPreviewFile: null,
-        footprintFile: null,
-        symbolPreviewFile: null,
-        symbolFile: null,
-      }))
-    );
+    setPackageDrafts(cachedPkgs.map(mapPackageToDraft));
 
     // Refresh from DB so edit always reflects the latest package rows
     try {
@@ -458,21 +542,7 @@ export default function AdminDashboard() {
         .eq('component_id', comp.id)
         .order('id', { ascending: true });
       if (!pkgErr && freshPkgs) {
-        setPackageDrafts(
-          (freshPkgs as ComponentPackageRecord[]).map((pkg) => ({
-            localKey: `existing_${pkg.id}`,
-            id: pkg.id,
-            package_name: pkg.package_name,
-            existing_footprint_preview_url: pkg.footprint_preview_url,
-            existing_footprint_file_url: pkg.footprint_file_url,
-            existing_symbol_preview_url: pkg.symbol_preview_url,
-            existing_symbol_file_url: pkg.symbol_file_url,
-            footprintPreviewFile: null,
-            footprintFile: null,
-            symbolPreviewFile: null,
-            symbolFile: null,
-          }))
-        );
+        setPackageDrafts((freshPkgs as ComponentPackageRecord[]).map(mapPackageToDraft));
       }
     } catch (err) {
       console.warn('Edit packages fetch note:', err);
@@ -484,13 +554,24 @@ export default function AdminDashboard() {
   const resetForm = () => {
     setName('');
     setCategory('Other');
+    setMpn('');
+    setManufacturer('');
+    setMountingType('Unspecified');
+    setPinCount('');
+    setDatasheetUrl('');
+    setKicadVersion('KiCad 8+');
+    setIsVerified(true);
     setDescription('');
     setTags('');
+    setSpecDrafts([]);
     setComponentImage(null);
     setSymbolPreview(null);
     setFootprintPreview(null);
     setSymbolFile(null);
     setFootprintFile(null);
+    setStepFile(null);
+    setExistingStepUrl(null);
+    setClearMainStepFile(false);
     setPackageDrafts([]);
     setRemovedPackages([]);
     setEditingComponentId(null);
@@ -509,15 +590,20 @@ export default function AdminDashboard() {
       return;
     }
 
-    // Validate package rows (skip completely empty draft rows, require name if any file was selected)
+    // Validate package rows (skip completely empty draft rows, require name if any file/spec was entered)
     const activeDrafts = packageDrafts.filter(
       (pkg) =>
         pkg.id !== undefined ||
         pkg.package_name.trim() !== '' ||
+        pkg.mounting_type.trim() !== '' ||
+        pkg.pin_count.trim() !== '' ||
+        pkg.pitch_mm.trim() !== '' ||
+        pkg.dimensions.trim() !== '' ||
         pkg.footprintPreviewFile !== null ||
         pkg.footprintFile !== null ||
         pkg.symbolPreviewFile !== null ||
-        pkg.symbolFile !== null
+        pkg.symbolFile !== null ||
+        pkg.stepFile !== null
     );
     const missingNamePkg = activeDrafts.find((pkg) => !pkg.package_name.trim());
     if (missingNamePkg) {
@@ -537,9 +623,29 @@ export default function AdminDashboard() {
         return data.publicUrl;
       };
 
+      const specsObject: Record<string, string> = {};
+      specDrafts.forEach((s) => {
+        const k = s.key.trim();
+        const v = s.value.trim();
+        if (k && v) specsObject[k] = v;
+      });
+
+      const parsedPinCount =
+        pinCount.trim() && Number.isFinite(Number(pinCount))
+          ? Math.max(1, Math.round(Number(pinCount)))
+          : null;
+
       const payload: Partial<ComponentRecord> = {
         name,
         category: normalizeCategory(category),
+        mpn: mpn.trim() || name.trim(),
+        manufacturer: manufacturer.trim() || null,
+        mounting_type: normalizeMountingType(mountingType),
+        pin_count: parsedPinCount,
+        datasheet_url: datasheetUrl.trim() || null,
+        kicad_version: kicadVersion.trim() || 'KiCad 8+',
+        is_verified: isVerified,
+        specs: specsObject,
         description,
         tags,
       };
@@ -549,6 +655,11 @@ export default function AdminDashboard() {
       if (footprintPreview) payload.footprint_preview_url = await uploadFile(footprintPreview);
       if (symbolFile) payload.symbol_file_url = await uploadFile(symbolFile);
       if (footprintFile) payload.footprint_file_url = await uploadFile(footprintFile);
+      if (stepFile) {
+        payload.step_file_url = await uploadFile(stepFile);
+      } else if (clearMainStepFile) {
+        payload.step_file_url = null;
+      }
 
       let targetComponentId: number | string;
 
@@ -607,8 +718,17 @@ export default function AdminDashboard() {
       }
 
       for (const draft of activeDrafts) {
+        const parsedPkgPins =
+          draft.pin_count.trim() && Number.isFinite(Number(draft.pin_count))
+            ? Math.max(1, Math.round(Number(draft.pin_count)))
+            : null;
+
         const pkgPayload: Record<string, string | number | null> = {
           package_name: draft.package_name.trim(),
+          mounting_type: draft.mounting_type.trim() || null,
+          pin_count: parsedPkgPins,
+          pitch_mm: draft.pitch_mm.trim() || null,
+          dimensions: draft.dimensions.trim() || null,
         };
 
         if (draft.footprintPreviewFile) {
@@ -637,6 +757,14 @@ export default function AdminDashboard() {
           pkgPayload.symbol_file_url = null;
         } else if (draft.existing_symbol_file_url !== undefined) {
           pkgPayload.symbol_file_url = draft.existing_symbol_file_url || null;
+        }
+
+        if (draft.stepFile) {
+          pkgPayload.step_file_url = await uploadFile(draft.stepFile);
+        } else if (draft.clearStepFile) {
+          pkgPayload.step_file_url = null;
+        } else if (draft.existing_step_file_url !== undefined) {
+          pkgPayload.step_file_url = draft.existing_step_file_url || null;
         }
 
         if (draft.id !== undefined && draft.id !== null) {
@@ -1210,6 +1338,165 @@ export default function AdminDashboard() {
               </div>
             </div>
 
+            {/* ENGINEERING METADATA SECTION */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Engineering Metadata</h3>
+                  <p className="text-xs text-slate-500">MPN, manufacturer, mounting style, datasheet, and KiCad compatibility.</p>
+                </div>
+                <label className="inline-flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isVerified}
+                    onChange={(e) => setIsVerified(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600 rounded"
+                  />
+                  <span className="text-xs font-black text-emerald-700">✓ KiCad Verified</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">MPN (Part Number)</label>
+                  <input
+                    type="text"
+                    value={mpn}
+                    onChange={(e) => setMpn(e.target.value)}
+                    placeholder="e.g. CD74HC4067SM96"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Manufacturer</label>
+                  <input
+                    type="text"
+                    value={manufacturer}
+                    onChange={(e) => setManufacturer(e.target.value)}
+                    placeholder="e.g. Texas Instruments"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Mounting Type</label>
+                  <select
+                    value={mountingType}
+                    onChange={(e) => setMountingType(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                  >
+                    {MOUNTING_TYPES.map((mt) => (
+                      <option key={mt} value={mt}>
+                        {mt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Pin Count</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={pinCount}
+                    onChange={(e) => setPinCount(e.target.value)}
+                    placeholder="e.g. 24"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">KiCad Version</label>
+                  <select
+                    value={kicadVersion}
+                    onChange={(e) => setKicadVersion(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                  >
+                    {KICAD_VERSIONS.map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Datasheet URL (PDF)</label>
+                  <input
+                    type="url"
+                    value={datasheetUrl}
+                    onChange={(e) => setDatasheetUrl(e.target.value)}
+                    placeholder="https://www.ti.com/lit/ds/..."
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* DYNAMIC TECHNICAL SPECS BUILDER */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Technical Specifications <span className="text-slate-400 font-bold text-xs">(Optional Key-Value JSONB)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Shown in the component specification table and side-by-side compare modal.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => addSpecDraft('')}
+                  className="px-3.5 py-2 bg-white hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 font-bold rounded-xl text-xs transition-colors whitespace-nowrap self-start sm:self-auto"
+                >
+                  + Add Spec
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-400 mr-1">Quick presets:</span>
+                {SPEC_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => addSpecDraft(preset)}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 text-[11px] font-bold transition-colors"
+                  >
+                    + {preset}
+                  </button>
+                ))}
+              </div>
+
+              {specDrafts.length > 0 && (
+                <div className="space-y-2.5">
+                  {specDrafts.map((spec) => (
+                    <div key={spec.localKey} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                      <input
+                        type="text"
+                        value={spec.key}
+                        onChange={(e) => updateSpecDraft(spec.localKey, { key: e.target.value })}
+                        placeholder="Spec Name (e.g. Supply Voltage)"
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={spec.value}
+                        onChange={(e) => updateSpecDraft(spec.localKey, { value: e.target.value })}
+                        placeholder="Value (e.g. 2V - 6V)"
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeSpecDraft(spec.localKey)}
+                        className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-200 text-xs font-bold transition-colors"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Description</label>
               <textarea value={description} onChange={e => setDescription(e.target.value)} rows={4} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="Detailed description of the component..."></textarea>
@@ -1268,7 +1555,7 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">KiCad Symbol File (.kicad_sym)</label>
                 <input type="file" onChange={e => setSymbolFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition-all cursor-pointer" />
@@ -1277,6 +1564,40 @@ export default function AdminDashboard() {
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">KiCad Footprint File (.kicad_mod)</label>
                 <input type="file" onChange={e => setFootprintFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 transition-all cursor-pointer" />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="block text-sm font-bold text-slate-700 tracking-wide uppercase">3D Model (Optional)</label>
+                  {existingStepUrl && !clearMainStepFile && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepFile(null);
+                        setClearMainStepFile(true);
+                      }}
+                      className="text-[10px] font-bold text-red-500 hover:underline"
+                    >
+                      Remove 3D
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="file"
+                  accept=".step,.stp,.wrl"
+                  onChange={(e) => {
+                    setStepFile(e.target.files ? e.target.files[0] : null);
+                    setClearMainStepFile(false);
+                  }}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition-all cursor-pointer"
+                />
+                {stepFile ? (
+                  <p className="text-[11px] text-indigo-700 font-bold mt-1.5 truncate">Selected: {stepFile.name}</p>
+                ) : existingStepUrl && !clearMainStepFile ? (
+                  <p className="text-[11px] text-slate-500 font-medium mt-1.5 truncate">Current 3D model attached</p>
+                ) : (
+                  <p className="text-[11px] text-slate-400 mt-1.5">Accepts .step, .stp, .wrl</p>
+                )}
               </div>
             </div>
 
@@ -1341,6 +1662,67 @@ export default function AdminDashboard() {
                           </button>
                         </div>
 
+                        {/* Package Engineering Fields */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Mounting</label>
+                            <select
+                              value={pkg.mounting_type}
+                              onChange={(e) =>
+                                updatePackageDraft(pkg.localKey, { mounting_type: e.target.value })
+                              }
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                            >
+                              <option value="">Inherit parent</option>
+                              {PACKAGE_MOUNTING_TYPES.map((mt) => (
+                                <option key={mt} value={mt}>
+                                  {mt}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Pin Count</label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={pkg.pin_count}
+                              onChange={(e) =>
+                                updatePackageDraft(pkg.localKey, { pin_count: e.target.value })
+                              }
+                              placeholder="e.g. 24"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Pitch (mm)</label>
+                            <input
+                              type="text"
+                              value={pkg.pitch_mm}
+                              onChange={(e) =>
+                                updatePackageDraft(pkg.localKey, { pitch_mm: e.target.value })
+                              }
+                              placeholder="e.g. 0.65 mm"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Dimensions</label>
+                            <input
+                              type="text"
+                              value={pkg.dimensions}
+                              onChange={(e) =>
+                                updatePackageDraft(pkg.localKey, { dimensions: e.target.value })
+                              }
+                              placeholder="e.g. 8.2 x 5.3 mm"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           {/* Package Footprint Preview (Crop Supported) */}
                           <div>
@@ -1373,8 +1755,8 @@ export default function AdminDashboard() {
                             </div>
                           </div>
 
-                          {/* Package Footprint File (.kicad_mod) */}
-                          <div className="flex flex-col justify-between">
+                          {/* Package Footprint File (.kicad_mod) + Optional 3D Model */}
+                          <div className="flex flex-col justify-between gap-4">
                             <div>
                               <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">
                                 Footprint File (.kicad_mod)
@@ -1398,6 +1780,52 @@ export default function AdminDashboard() {
                                   Current file attached (upload new to replace)
                                 </p>
                               ) : null}
+                            </div>
+
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <label className="block text-[11px] font-bold text-slate-600 uppercase">
+                                  3D Model (.step / .stp / .wrl, Optional)
+                                </label>
+                                {(pkg.existing_step_file_url || pkg.stepFile) && !pkg.clearStepFile && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updatePackageDraft(pkg.localKey, {
+                                        stepFile: null,
+                                        clearStepFile: true,
+                                      })
+                                    }
+                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="file"
+                                accept=".step,.stp,.wrl"
+                                onChange={(e) =>
+                                  updatePackageDraft(pkg.localKey, {
+                                    stepFile: e.target.files ? e.target.files[0] : null,
+                                    clearStepFile: false,
+                                  })
+                                }
+                                className="w-full bg-white border border-slate-200 rounded-xl p-2 text-slate-700 text-xs file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                              />
+                              {pkg.stepFile ? (
+                                <p className="text-[10px] text-indigo-700 font-bold mt-1 truncate">
+                                  Selected: {pkg.stepFile.name}
+                                </p>
+                              ) : pkg.existing_step_file_url && !pkg.clearStepFile ? (
+                                <p className="text-[10px] text-slate-500 font-medium mt-1 truncate">
+                                  Package 3D model attached
+                                </p>
+                              ) : (
+                                <p className="text-[10px] text-slate-400 mt-1">
+                                  Inherits main 3D model if blank
+                                </p>
+                              )}
                             </div>
                           </div>
                         </div>
