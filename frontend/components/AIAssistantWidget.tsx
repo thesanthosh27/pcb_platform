@@ -8,6 +8,8 @@ interface MatchedComponent {
   name: string;
   description?: string | null;
   tags?: string | null;
+  category?: string | null;
+  packages?: string[];
 }
 
 interface Message {
@@ -360,12 +362,21 @@ export default function AIAssistantWidget() {
                                         <span className="bg-blue-100 text-blue-700 text-[9px] font-black px-1.5 py-0.5 rounded border border-blue-200">
                                           ID #{comp.id}
                                         </span>
+                                        {comp.category && comp.category !== 'Other' && (
+                                          <span className="bg-slate-200/80 text-slate-700 text-[9px] font-bold px-1.5 py-0.5 rounded">
+                                            {comp.category}
+                                          </span>
+                                        )}
                                       </div>
-                                      {comp.description && (
+                                      {comp.packages && comp.packages.length > 0 ? (
+                                        <p className="text-[10px] text-slate-500 truncate mt-0.5 font-medium">
+                                          Packages: {comp.packages.join(', ')}
+                                        </p>
+                                      ) : comp.description ? (
                                         <p className="text-[10px] text-slate-500 truncate mt-0.5 font-normal">
                                           {comp.description}
                                         </p>
-                                      )}
+                                      ) : null}
                                     </div>
                                     <Link
                                       href={`/components/${comp.id}`}

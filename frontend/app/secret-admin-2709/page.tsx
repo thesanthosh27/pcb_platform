@@ -3,20 +3,14 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import ImageCropModal from '@/components/ImageCropModal';
+import {
+  COMPONENT_CATEGORIES,
+  normalizeCategory,
+  type ComponentPackageRecord,
+  type ComponentRecord,
+} from '@/lib/componentCategories';
 
 // 1. Strict Types
-interface ComponentRecord {
-  id: string | number;
-  name: string;
-  description: string;
-  tags: string;
-  component_image_url?: string | null;
-  symbol_preview_url?: string | null;
-  footprint_preview_url?: string | null;
-  symbol_file_url?: string | null;
-  footprint_file_url?: string | null;
-}
-
 interface ComponentRequestRecord {
   id: string | number;
   component_name: string;
@@ -29,13 +23,38 @@ interface ComponentRequestRecord {
   completed_at?: string | null;
 }
 
-type CropTarget = 'componentImage' | 'symbolPreview' | 'footprintPreview' | null;
+interface PackageDraft {
+  localKey: string;
+  id?: number | string;
+  package_name: string;
+  existing_footprint_preview_url?: string | null;
+  existing_footprint_file_url?: string | null;
+  existing_symbol_preview_url?: string | null;
+  existing_symbol_file_url?: string | null;
+  footprintPreviewFile: File | null;
+  footprintFile: File | null;
+  symbolPreviewFile: File | null;
+  symbolFile: File | null;
+  clearSymbolPreview?: boolean;
+  clearSymbolFile?: boolean;
+}
+
+interface RemovedPackageRef {
+  id: number | string;
+  urls: Array<string | null | undefined>;
+}
+
+type CropTarget =
+  | { type: 'componentImage' | 'symbolPreview' | 'footprintPreview' }
+  | { type: 'packageFootprintPreview' | 'packageSymbolPreview'; localKey: string }
+  | null;
 
 export default function AdminDashboard() {
   const [adminSection, setAdminSection] = useState<'catalog' | 'requests'>('catalog');
 
   // Form State
   const [name, setName] = useState('');
+  const [category, setCategory] = useState<string>('Other');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
   const [adminSecret, setAdminSecret] = useState('');
@@ -46,6 +65,12 @@ export default function AdminDashboard() {
   
   const [symbolFile, setSymbolFile] = useState<File | null>(null);
   const [footprintFile, setFootprintFile] = useState<File | null>(null);
+
+  // Package Variants State
+  const [packageDrafts, setPackageDrafts] = useState<PackageDraft[]>([]);
+  const [removedPackages, setRemovedPackages] = useState<RemovedPackageRef[]>([]);
+  const [packagesByComponent, setPackagesByComponent] = useState<Record<string, ComponentPackageRecord[]>>({});
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState<string>('All');
   
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -97,6 +122,25 @@ export default function AdminDashboard() {
     const { data } = await supabase.from('components').select('*').order('id', { ascending: false });
     if (data) {
       setComponents(data as ComponentRecord[]);
+    }
+
+    // Load package variants map gracefully (backward compatible if migration hasn't run yet)
+    try {
+      const { data: pkgData, error: pkgError } = await supabase
+        .from('component_packages')
+        .select('*')
+        .order('id', { ascending: true });
+      if (!pkgError && pkgData) {
+        const grouped: Record<string, ComponentPackageRecord[]> = {};
+        (pkgData as ComponentPackageRecord[]).forEach((pkg) => {
+          const key = String(pkg.component_id);
+          if (!grouped[key]) grouped[key] = [];
+          grouped[key].push(pkg);
+        });
+        setPackagesByComponent(grouped);
+      }
+    } catch (pkgErr) {
+      console.warn('component_packages fetch note:', pkgErr);
     }
   };
 
@@ -160,17 +204,105 @@ export default function AdminDashboard() {
   };
 
   const handleCropApply = (croppedFile: File) => {
-    if (cropTarget === 'componentImage') setComponentImage(croppedFile);
-    if (cropTarget === 'symbolPreview') setSymbolPreview(croppedFile);
-    if (cropTarget === 'footprintPreview') setFootprintPreview(croppedFile);
+    if (!cropTarget) return;
+    if (cropTarget.type === 'componentImage') setComponentImage(croppedFile);
+    if (cropTarget.type === 'symbolPreview') setSymbolPreview(croppedFile);
+    if (cropTarget.type === 'footprintPreview') setFootprintPreview(croppedFile);
+    if (cropTarget.type === 'packageFootprintPreview') {
+      setPackageDrafts((prev) =>
+        prev.map((pkg) =>
+          pkg.localKey === cropTarget.localKey
+            ? { ...pkg, footprintPreviewFile: croppedFile }
+            : pkg
+        )
+      );
+    }
+    if (cropTarget.type === 'packageSymbolPreview') {
+      setPackageDrafts((prev) =>
+        prev.map((pkg) =>
+          pkg.localKey === cropTarget.localKey
+            ? { ...pkg, symbolPreviewFile: croppedFile, clearSymbolPreview: false }
+            : pkg
+        )
+      );
+    }
     setCropTarget(null);
     setCropImageSrc('');
+  };
+
+  const addPackageDraft = () => {
+    setPackageDrafts((prev) => [
+      ...prev,
+      {
+        localKey: `pkg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        package_name: '',
+        footprintPreviewFile: null,
+        footprintFile: null,
+        symbolPreviewFile: null,
+        symbolFile: null,
+      },
+    ]);
+  };
+
+  const updatePackageDraft = (localKey: string, updates: Partial<PackageDraft>) => {
+    setPackageDrafts((prev) =>
+      prev.map((pkg) => (pkg.localKey === localKey ? { ...pkg, ...updates } : pkg))
+    );
+  };
+
+  const removePackageDraft = (draft: PackageDraft) => {
+    if (draft.id !== undefined && draft.id !== null) {
+      setRemovedPackages((prev) => [
+        ...prev,
+        {
+          id: draft.id as number | string,
+          urls: [
+            draft.existing_footprint_preview_url,
+            draft.existing_footprint_file_url,
+            draft.existing_symbol_preview_url,
+            draft.existing_symbol_file_url,
+          ],
+        },
+      ]);
+    }
+    setPackageDrafts((prev) => prev.filter((pkg) => pkg.localKey !== draft.localKey));
+  };
+
+  const handleQuickCategoryChange = async (comp: ComponentRecord, newCategory: string) => {
+    let secret = adminSecret || process.env.NEXT_PUBLIC_ADMIN_SECRET || '';
+    if (secret !== process.env.NEXT_PUBLIC_ADMIN_SECRET) {
+      const entered = window.prompt('Enter Admin Secret Key to update category:');
+      if (entered !== process.env.NEXT_PUBLIC_ADMIN_SECRET) {
+        if (entered !== null) window.alert('Incorrect Admin Secret Key.');
+        return;
+      }
+      secret = entered;
+      setAdminSecret(entered);
+    }
+
+    try {
+      const { error } = await supabase
+        .from('components')
+        .update({ category: newCategory })
+        .eq('id', comp.id);
+      if (error) throw error;
+
+      setComponents((prev) =>
+        prev.map((item) => (item.id === comp.id ? { ...item, category: newCategory } : item))
+      );
+      if (editingComponentId === comp.id) {
+        setCategory(newCategory);
+      }
+      setMessage(`Updated category for "${comp.name}" to ${newCategory}.`);
+    } catch (err: unknown) {
+      window.alert(err instanceof Error ? err.message : 'Failed to update category.');
+    }
   };
 
   const extractPath = (url: string | null | undefined) => {
     if (!url) return null;
     const parts = url.split('/pcb_components/');
-    return parts.length > 1 ? parts[1] : null;
+    return parts.length > 1 ? decodeURIComponent(parts[1].split('?')[0]) : null;
   };
 
   const handleDeleteComponent = async (comp: ComponentRecord) => {
@@ -180,15 +312,40 @@ export default function AdminDashboard() {
       return;
     }
 
-    if (window.confirm(`Are you sure you want to permanently delete ${comp.name} and its files?`)) {
+    if (window.confirm(`Are you sure you want to permanently delete ${comp.name} and all its package files?`)) {
       try {
-        const paths = [
-          extractPath(comp.component_image_url),
-          extractPath(comp.symbol_preview_url),
-          extractPath(comp.footprint_preview_url),
-          extractPath(comp.symbol_file_url),
-          extractPath(comp.footprint_file_url)
-        ].filter(Boolean) as string[];
+        const allUrls: Array<string | null | undefined> = [
+          comp.component_image_url,
+          comp.symbol_preview_url,
+          comp.footprint_preview_url,
+          comp.symbol_file_url,
+          comp.footprint_file_url,
+        ];
+
+        // Collect all associated package variant file URLs from DB before deleting
+        try {
+          const { data: pkgRows, error: pkgFetchErr } = await supabase
+            .from('component_packages')
+            .select('symbol_preview_url, footprint_preview_url, symbol_file_url, footprint_file_url')
+            .eq('component_id', comp.id);
+
+          if (!pkgFetchErr && pkgRows) {
+            (pkgRows as ComponentPackageRecord[]).forEach((pkg) => {
+              allUrls.push(
+                pkg.symbol_preview_url,
+                pkg.footprint_preview_url,
+                pkg.symbol_file_url,
+                pkg.footprint_file_url
+              );
+            });
+          }
+        } catch (pkgErr) {
+          console.warn('Package cleanup fetch note:', pkgErr);
+        }
+
+        const paths = Array.from(
+          new Set(allUrls.map((u) => extractPath(u)).filter(Boolean) as string[])
+        );
 
         if (paths.length > 0) {
           await supabase.storage.from('pcb_components').remove(paths);
@@ -259,8 +416,9 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleEditComponent = (comp: ComponentRecord) => {
+  const handleEditComponent = async (comp: ComponentRecord) => {
     setName(comp.name);
+    setCategory(normalizeCategory(comp.category));
     setDescription(comp.description || '');
     setTags(comp.tags || '');
     setEditingComponentId(comp.id);
@@ -270,14 +428,62 @@ export default function AdminDashboard() {
     setFootprintPreview(null);
     setSymbolFile(null);
     setFootprintFile(null);
+    setRemovedPackages([]);
     setMessage('');
     setAdminSection('catalog');
+
+    // Load existing package variants for this component
+    const cachedPkgs = packagesByComponent[String(comp.id)] || [];
+    setPackageDrafts(
+      cachedPkgs.map((pkg) => ({
+        localKey: `existing_${pkg.id}`,
+        id: pkg.id,
+        package_name: pkg.package_name,
+        existing_footprint_preview_url: pkg.footprint_preview_url,
+        existing_footprint_file_url: pkg.footprint_file_url,
+        existing_symbol_preview_url: pkg.symbol_preview_url,
+        existing_symbol_file_url: pkg.symbol_file_url,
+        footprintPreviewFile: null,
+        footprintFile: null,
+        symbolPreviewFile: null,
+        symbolFile: null,
+      }))
+    );
+
+    // Refresh from DB so edit always reflects the latest package rows
+    try {
+      const { data: freshPkgs, error: pkgErr } = await supabase
+        .from('component_packages')
+        .select('*')
+        .eq('component_id', comp.id)
+        .order('id', { ascending: true });
+      if (!pkgErr && freshPkgs) {
+        setPackageDrafts(
+          (freshPkgs as ComponentPackageRecord[]).map((pkg) => ({
+            localKey: `existing_${pkg.id}`,
+            id: pkg.id,
+            package_name: pkg.package_name,
+            existing_footprint_preview_url: pkg.footprint_preview_url,
+            existing_footprint_file_url: pkg.footprint_file_url,
+            existing_symbol_preview_url: pkg.symbol_preview_url,
+            existing_symbol_file_url: pkg.symbol_file_url,
+            footprintPreviewFile: null,
+            footprintFile: null,
+            symbolPreviewFile: null,
+            symbolFile: null,
+          }))
+        );
+      }
+    } catch (err) {
+      console.warn('Edit packages fetch note:', err);
+    }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const resetForm = () => {
     setName('');
+    setCategory('Other');
     setDescription('');
     setTags('');
     setComponentImage(null);
@@ -285,6 +491,8 @@ export default function AdminDashboard() {
     setFootprintPreview(null);
     setSymbolFile(null);
     setFootprintFile(null);
+    setPackageDrafts([]);
+    setRemovedPackages([]);
     setEditingComponentId(null);
     setMessage('');
   };
@@ -301,9 +509,28 @@ export default function AdminDashboard() {
       return;
     }
 
+    // Validate package rows (skip completely empty draft rows, require name if any file was selected)
+    const activeDrafts = packageDrafts.filter(
+      (pkg) =>
+        pkg.id !== undefined ||
+        pkg.package_name.trim() !== '' ||
+        pkg.footprintPreviewFile !== null ||
+        pkg.footprintFile !== null ||
+        pkg.symbolPreviewFile !== null ||
+        pkg.symbolFile !== null
+    );
+    const missingNamePkg = activeDrafts.find((pkg) => !pkg.package_name.trim());
+    if (missingNamePkg) {
+      setMessage('Error: Every added Package Variant must have a Package Name (e.g., SSOP, SOIC, DIP, VSOP).');
+      setLoading(false);
+      return;
+    }
+
     try {
+      let uploadOffset = 0;
       const uploadFile = async (file: File) => {
-        const fileName = `${Date.now()}_${file.name}`;
+        const prefix = Date.now() + uploadOffset++;
+        const fileName = `${prefix}_${file.name}`;
         const { error } = await supabase.storage.from('pcb_components').upload(fileName, file);
         if (error) throw error;
         const { data } = supabase.storage.from('pcb_components').getPublicUrl(fileName);
@@ -312,8 +539,9 @@ export default function AdminDashboard() {
 
       const payload: Partial<ComponentRecord> = {
         name,
+        category: normalizeCategory(category),
         description,
-        tags
+        tags,
       };
 
       if (componentImage) payload.component_image_url = await uploadFile(componentImage);
@@ -322,10 +550,12 @@ export default function AdminDashboard() {
       if (symbolFile) payload.symbol_file_url = await uploadFile(symbolFile);
       if (footprintFile) payload.footprint_file_url = await uploadFile(footprintFile);
 
+      let targetComponentId: number | string;
+
       if (editingComponentId) {
         const { error } = await supabase.from('components').update(payload).eq('id', editingComponentId);
         if (error) throw error;
-        setMessage('Component updated successfully! 🎉');
+        targetComponentId = editingComponentId;
       } else {
         // Intelligently reuse the lowest available ID gap (e.g. if rows were deleted)
         const nextId = getLowestAvailableId(components);
@@ -334,15 +564,103 @@ export default function AdminDashboard() {
           id: nextId,
         };
 
-        const { error: insertError } = await supabase.from('components').insert([insertPayload]);
+        const { data: insertedRow, error: insertError } = await supabase
+          .from('components')
+          .insert([insertPayload])
+          .select('id')
+          .single();
+
         if (insertError) {
           console.warn('Explicit ID insert note (falling back to auto sequence):', insertError.message);
-          const { error: fallbackError } = await supabase.from('components').insert([payload]);
+          const { data: fallbackRow, error: fallbackError } = await supabase
+            .from('components')
+            .insert([payload])
+            .select('id')
+            .single();
           if (fallbackError) throw fallbackError;
+          targetComponentId = fallbackRow.id;
+        } else {
+          targetComponentId = insertedRow.id;
+        }
+      }
+
+      // Sync Package Variants (delete removed, update existing, insert new)
+      if (removedPackages.length > 0) {
+        const idsToDelete = removedPackages.map((r) => r.id);
+        const { error: delPkgErr } = await supabase
+          .from('component_packages')
+          .delete()
+          .in('id', idsToDelete);
+        if (delPkgErr) throw delPkgErr;
+
+        const pathsToDelete = Array.from(
+          new Set(
+            removedPackages
+              .flatMap((r) => r.urls)
+              .map((u) => extractPath(u))
+              .filter(Boolean) as string[]
+          )
+        );
+        if (pathsToDelete.length > 0) {
+          await supabase.storage.from('pcb_components').remove(pathsToDelete);
+        }
+      }
+
+      for (const draft of activeDrafts) {
+        const pkgPayload: Record<string, string | number | null> = {
+          package_name: draft.package_name.trim(),
+        };
+
+        if (draft.footprintPreviewFile) {
+          pkgPayload.footprint_preview_url = await uploadFile(draft.footprintPreviewFile);
+        } else if (draft.existing_footprint_preview_url !== undefined) {
+          pkgPayload.footprint_preview_url = draft.existing_footprint_preview_url || null;
         }
 
-        setMessage(`Component created successfully with ID #${nextId}! 🎉`);
+        if (draft.footprintFile) {
+          pkgPayload.footprint_file_url = await uploadFile(draft.footprintFile);
+        } else if (draft.existing_footprint_file_url !== undefined) {
+          pkgPayload.footprint_file_url = draft.existing_footprint_file_url || null;
+        }
+
+        if (draft.symbolPreviewFile) {
+          pkgPayload.symbol_preview_url = await uploadFile(draft.symbolPreviewFile);
+        } else if (draft.clearSymbolPreview) {
+          pkgPayload.symbol_preview_url = null;
+        } else if (draft.existing_symbol_preview_url !== undefined) {
+          pkgPayload.symbol_preview_url = draft.existing_symbol_preview_url || null;
+        }
+
+        if (draft.symbolFile) {
+          pkgPayload.symbol_file_url = await uploadFile(draft.symbolFile);
+        } else if (draft.clearSymbolFile) {
+          pkgPayload.symbol_file_url = null;
+        } else if (draft.existing_symbol_file_url !== undefined) {
+          pkgPayload.symbol_file_url = draft.existing_symbol_file_url || null;
+        }
+
+        if (draft.id !== undefined && draft.id !== null) {
+          const { error: updPkgErr } = await supabase
+            .from('component_packages')
+            .update(pkgPayload)
+            .eq('id', draft.id);
+          if (updPkgErr) throw updPkgErr;
+        } else {
+          const { error: insPkgErr } = await supabase
+            .from('component_packages')
+            .insert([{ ...pkgPayload, component_id: targetComponentId }]);
+          if (insPkgErr) throw insPkgErr;
+        }
       }
+
+      const pkgCountMsg =
+        activeDrafts.length > 0 ? ` with ${activeDrafts.length} package variant(s)` : '';
+
+      setMessage(
+        editingComponentId
+          ? `Component updated successfully${pkgCountMsg}! 🎉`
+          : `Component created successfully with ID #${targetComponentId}${pkgCountMsg}! 🎉`
+      );
 
       resetForm();
       fetchComponents();
@@ -543,6 +861,11 @@ export default function AdminDashboard() {
       }
     }
   };
+
+  const filteredAdminComponents = components.filter((comp) => {
+    if (catalogCategoryFilter === 'All') return true;
+    return normalizeCategory(comp.category) === catalogCategoryFilter;
+  });
 
   const pendingRequestsCount = requests.filter(r => r.status !== 'Completed').length;
   const filteredRequests = requests.filter(r => {
@@ -865,9 +1188,26 @@ export default function AdminDashboard() {
               )}
             </div>
 
-            <div>
-              <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Component Name</label>
-              <input type="text" value={name} onChange={e => setName(e.target.value)} required className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="e.g. ESP32-WROOM-32" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Component Name</label>
+                <input type="text" value={name} onChange={e => setName(e.target.value)} required className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="e.g. ESP32-WROOM-32, CD74HC4067" />
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Category</label>
+                <select
+                  value={category}
+                  onChange={e => setCategory(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-bold transition-all"
+                >
+                  {COMPONENT_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div>
@@ -893,7 +1233,7 @@ export default function AdminDashboard() {
                       {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
                     </span>
                   )}
-                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, 'componentImage')} className="absolute inset-0 opacity-0 cursor-pointer" />
+                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, { type: 'componentImage' })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </div>
               </div>
 
@@ -908,7 +1248,7 @@ export default function AdminDashboard() {
                       {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
                     </span>
                   )}
-                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, 'symbolPreview')} className="absolute inset-0 opacity-0 cursor-pointer" />
+                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, { type: 'symbolPreview' })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </div>
               </div>
 
@@ -923,7 +1263,7 @@ export default function AdminDashboard() {
                       {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
                     </span>
                   )}
-                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, 'footprintPreview')} className="absolute inset-0 opacity-0 cursor-pointer" />
+                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, { type: 'footprintPreview' })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </div>
               </div>
             </div>
@@ -938,6 +1278,234 @@ export default function AdminDashboard() {
                 <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">KiCad Footprint File (.kicad_mod)</label>
                 <input type="file" onChange={e => setFootprintFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 transition-all cursor-pointer" />
               </div>
+            </div>
+
+            {/* PACKAGE VARIANTS BUILDER (OPTIONAL) */}
+            <div className="pt-6 border-t border-slate-100 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-black text-slate-900">
+                    Package Variants <span className="text-slate-400 font-bold text-sm">(Optional)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Add multiple IC packages (e.g., <code className="bg-slate-100 px-1 rounded">SSOP</code>, <code className="bg-slate-100 px-1 rounded">SOIC</code>, <code className="bg-slate-100 px-1 rounded">DIP</code>, <code className="bg-slate-100 px-1 rounded">VSOP</code>) under this single component. Leave package symbol fields blank to inherit the main component symbol above.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addPackageDraft}
+                  className="px-4 py-2.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 font-bold rounded-xl text-xs transition-colors whitespace-nowrap self-start sm:self-auto"
+                >
+                  + Add Package
+                </button>
+              </div>
+
+              {packageDrafts.length > 0 && (
+                <div className="space-y-4">
+                  {packageDrafts.map((pkg, idx) => {
+                    const fpPreviewSrc = pkg.footprintPreviewFile
+                      ? URL.createObjectURL(pkg.footprintPreviewFile)
+                      : pkg.existing_footprint_preview_url || null;
+                    const symPreviewSrc = pkg.symbolPreviewFile
+                      ? URL.createObjectURL(pkg.symbolPreviewFile)
+                      : !pkg.clearSymbolPreview
+                      ? pkg.existing_symbol_preview_url || null
+                      : null;
+
+                    return (
+                      <div
+                        key={pkg.localKey}
+                        className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-5"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+                          <div className="flex items-center gap-2.5 flex-1">
+                            <span className="text-xs font-black bg-slate-900 text-white px-2.5 py-1 rounded-lg">
+                              #{idx + 1}
+                            </span>
+                            <input
+                              type="text"
+                              value={pkg.package_name}
+                              onChange={(e) =>
+                                updatePackageDraft(pkg.localKey, { package_name: e.target.value })
+                              }
+                              placeholder="Package Name (e.g. DIP-24, SOIC-24, SSOP-24, VSOP-24)"
+                              className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removePackageDraft(pkg)}
+                            className="px-3.5 py-2 bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-200 rounded-xl text-xs font-bold transition-colors self-start sm:self-auto"
+                          >
+                            Remove Package
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          {/* Package Footprint Preview (Crop Supported) */}
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">
+                              Footprint Preview Image (1:1)
+                            </label>
+                            <div className="relative bg-white border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center overflow-hidden h-36 group hover:border-blue-400 transition-colors cursor-pointer">
+                              {fpPreviewSrc ? (
+                                <img
+                                  src={fpPreviewSrc}
+                                  className="w-full h-full object-contain p-2"
+                                  alt={`${pkg.package_name || 'Package'} Footprint`}
+                                />
+                              ) : (
+                                <span className="text-slate-400 font-medium text-xs group-hover:text-blue-500 text-center px-4">
+                                  Click to Select &amp; Crop
+                                </span>
+                              )}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) =>
+                                  handleFileSelectForCrop(e, {
+                                    type: 'packageFootprintPreview',
+                                    localKey: pkg.localKey,
+                                  })
+                                }
+                                className="absolute inset-0 opacity-0 cursor-pointer"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Package Footprint File (.kicad_mod) */}
+                          <div className="flex flex-col justify-between">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">
+                                Footprint File (.kicad_mod)
+                              </label>
+                              <input
+                                type="file"
+                                accept=".kicad_mod"
+                                onChange={(e) =>
+                                  updatePackageDraft(pkg.localKey, {
+                                    footprintFile: e.target.files ? e.target.files[0] : null,
+                                  })
+                                }
+                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-slate-700 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-black file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+                              />
+                              {pkg.footprintFile ? (
+                                <p className="text-[11px] text-emerald-700 font-bold mt-1.5 truncate">
+                                  Selected: {pkg.footprintFile.name}
+                                </p>
+                              ) : pkg.existing_footprint_file_url ? (
+                                <p className="text-[11px] text-slate-500 font-medium mt-1.5 truncate">
+                                  Current file attached (upload new to replace)
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Optional Package-Specific Symbol Override */}
+                        <div className="pt-4 border-t border-slate-200/70">
+                          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-3">
+                            Optional Symbol Override (Leave blank to inherit the main component symbol)
+                          </p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                              <div className="flex justify-between items-center mb-1.5">
+                                <label className="block text-[11px] font-bold text-slate-600 uppercase">
+                                  Symbol Preview (Optional)
+                                </label>
+                                {(pkg.existing_symbol_preview_url || pkg.symbolPreviewFile) && !pkg.clearSymbolPreview && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updatePackageDraft(pkg.localKey, {
+                                        symbolPreviewFile: null,
+                                        clearSymbolPreview: true,
+                                      })
+                                    }
+                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                  >
+                                    Use Shared Symbol
+                                  </button>
+                                )}
+                              </div>
+                              <div className="relative bg-white border-2 border-dashed border-slate-200 rounded-xl flex items-center justify-center overflow-hidden h-24 group hover:border-blue-400 transition-colors cursor-pointer">
+                                {symPreviewSrc ? (
+                                  <img
+                                    src={symPreviewSrc}
+                                    className="w-full h-full object-contain p-1.5"
+                                    alt={`${pkg.package_name || 'Package'} Symbol`}
+                                  />
+                                ) : (
+                                  <span className="text-slate-400 font-medium text-xs text-center px-3">
+                                    Inherits main symbol (click to override)
+                                  </span>
+                                )}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) =>
+                                    handleFileSelectForCrop(e, {
+                                      type: 'packageSymbolPreview',
+                                      localKey: pkg.localKey,
+                                    })
+                                  }
+                                  className="absolute inset-0 opacity-0 cursor-pointer"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <div className="flex justify-between items-center mb-1.5">
+                                <label className="block text-[11px] font-bold text-slate-600 uppercase">
+                                  Symbol File (.kicad_sym, Optional)
+                                </label>
+                                {(pkg.existing_symbol_file_url || pkg.symbolFile) && !pkg.clearSymbolFile && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updatePackageDraft(pkg.localKey, {
+                                        symbolFile: null,
+                                        clearSymbolFile: true,
+                                      })
+                                    }
+                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                  >
+                                    Use Shared Symbol
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="file"
+                                accept=".kicad_sym,.lib"
+                                onChange={(e) =>
+                                  updatePackageDraft(pkg.localKey, {
+                                    symbolFile: e.target.files ? e.target.files[0] : null,
+                                    clearSymbolFile: false,
+                                  })
+                                }
+                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-slate-700 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-black file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                              />
+                              {pkg.symbolFile ? (
+                                <p className="text-[11px] text-blue-700 font-bold mt-1.5 truncate">
+                                  Override: {pkg.symbolFile.name}
+                                </p>
+                              ) : pkg.existing_symbol_file_url && !pkg.clearSymbolFile ? (
+                                <p className="text-[11px] text-slate-500 font-medium mt-1.5 truncate">
+                                  Custom symbol file attached
+                                </p>
+                              ) : (
+                                <p className="text-[11px] text-slate-400 mt-1.5">
+                                  Inherits parent component symbol file
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div>
@@ -961,7 +1529,10 @@ export default function AdminDashboard() {
           <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-10 shadow-xl shadow-slate-200/50">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6 pb-6 border-b border-slate-100">
               <div>
-                <h2 className="text-2xl font-black text-slate-900">Existing Components ({components.length})</h2>
+                <h2 className="text-2xl font-black text-slate-900">
+                  Existing Components ({filteredAdminComponents.length}
+                  {catalogCategoryFilter !== 'All' ? ` / ${components.length}` : ''})
+                </h2>
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                   <span className="text-xs text-slate-500 font-medium">
                     Next Available ID:
@@ -974,7 +1545,25 @@ export default function AdminDashboard() {
                   </span>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={catalogCategoryFilter}
+                  onChange={(e) => setCatalogCategoryFilter(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                  aria-label="Filter components by category"
+                >
+                  <option value="All">All Categories ({components.length})</option>
+                  {COMPONENT_CATEGORIES.map((cat) => {
+                    const count = components.filter(
+                      (c) => normalizeCategory(c.category) === cat
+                    ).length;
+                    return (
+                      <option key={cat} value={cat}>
+                        {cat} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
                 <button
                   type="button"
                   onClick={handleSyncSequence}
@@ -988,48 +1577,79 @@ export default function AdminDashboard() {
               </div>
             </div>
             <div className="grid grid-cols-1 gap-4">
-              {components.length > 0 ? components.map(comp => (
-                <div key={comp.id} className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
-                      {comp.component_image_url ? (
-                        <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain" />
-                      ) : (
-                        <span className="text-2xl">📦</span>
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-black text-slate-900 text-lg">{comp.name}</h3>
-                        <span className="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-bold">ID: {comp.id}</span>
+              {filteredAdminComponents.length > 0 ? filteredAdminComponents.map(comp => {
+                const compPkgs = packagesByComponent[String(comp.id)] || [];
+                const compCategory = normalizeCategory(comp.category);
+
+                return (
+                  <div key={comp.id} className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
+                        {comp.component_image_url ? (
+                          <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain" />
+                        ) : (
+                          <span className="text-2xl">📦</span>
+                        )}
                       </div>
-                      <p className="text-slate-500 text-sm line-clamp-1 mt-0.5">{comp.description}</p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-black text-slate-900 text-lg">{comp.name}</h3>
+                          <span className="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-bold">ID: {comp.id}</span>
+                          {compPkgs.length > 0 && (
+                            <span
+                              className="text-[11px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-bold"
+                              title={compPkgs.map((p) => p.package_name).join(', ')}
+                            >
+                              {compPkgs.length} {compPkgs.length === 1 ? 'Package' : 'Packages'} ({compPkgs.map((p) => p.package_name).join(', ')})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-slate-500 text-sm line-clamp-1 mt-0.5">{comp.description}</p>
+                        <div className="mt-2 flex items-center gap-2 flex-wrap">
+                          <label className="text-[11px] font-bold text-slate-400 uppercase">Category:</label>
+                          <select
+                            value={compCategory}
+                            onChange={(e) => handleQuickCategoryChange(comp, e.target.value)}
+                            className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                          >
+                            {COMPONENT_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex gap-2 flex-shrink-0">
+                      <Link
+                        href={`/components/${comp.id}`}
+                        target="_blank"
+                        className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors text-sm"
+                      >
+                        View ↗
+                      </Link>
+                      <button 
+                        onClick={() => handleEditComponent(comp)}
+                        className="px-5 py-2.5 bg-blue-100 hover:bg-blue-600 hover:text-white text-blue-700 font-bold rounded-xl transition-colors"
+                      >
+                        Edit
+                      </button>
+                      <button 
+                        onClick={() => handleDeleteComponent(comp)}
+                        className="px-5 py-2.5 bg-red-50 hover:bg-red-500 hover:text-white text-red-600 font-bold rounded-xl transition-colors border border-red-100"
+                      >
+                        Delete
+                      </button>
                     </div>
                   </div>
-                  <div className="flex gap-2 flex-shrink-0">
-                    <Link
-                      href={`/components/${comp.id}`}
-                      target="_blank"
-                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors text-sm"
-                    >
-                      View ↗
-                    </Link>
-                    <button 
-                      onClick={() => handleEditComponent(comp)}
-                      className="px-5 py-2.5 bg-blue-100 hover:bg-blue-600 hover:text-white text-blue-700 font-bold rounded-xl transition-colors"
-                    >
-                      Edit
-                    </button>
-                    <button 
-                      onClick={() => handleDeleteComponent(comp)}
-                      className="px-5 py-2.5 bg-red-50 hover:bg-red-500 hover:text-white text-red-600 font-bold rounded-xl transition-colors border border-red-100"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              )) : (
-                <p className="text-slate-500 font-medium text-center py-8">No components found in database.</p>
+                );
+              }) : (
+                <p className="text-slate-500 font-medium text-center py-8">
+                  {catalogCategoryFilter === 'All'
+                    ? 'No components found in database.'
+                    : `No components found in ${catalogCategoryFilter}.`}
+                </p>
               )}
             </div>
           </div>

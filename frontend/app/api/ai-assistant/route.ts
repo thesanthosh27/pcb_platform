@@ -14,6 +14,8 @@ interface ComponentRecord {
   name: string;
   description?: string | null;
   tags?: string | null;
+  category?: string | null;
+  packages?: string[];
 }
 
 /**
@@ -38,7 +40,7 @@ function isGeneralCatalogRequest(query: string): boolean {
 }
 
 /**
- * Fast-path search: Checks if query directly matches any component name or tag
+ * Fast-path search: Checks if query directly matches any component name, tag, category, or package variant
  */
 function findMatchingComponents(query: string, components: ComponentRecord[]): ComponentRecord[] {
   const q = query.toLowerCase().trim();
@@ -49,18 +51,44 @@ function findMatchingComponents(query: string, components: ComponentRecord[]): C
     const compName = comp.name.toLowerCase();
     const compTags = (comp.tags || '').toLowerCase();
     const compDesc = (comp.description || '').toLowerCase();
+    const compCategory = (comp.category || '').toLowerCase();
+    const compPackages = (comp.packages || []).join(' ').toLowerCase();
 
-    // Exact or substring match on name
-    if (compName.includes(q) || q.includes(compName)) return true;
+    // Exact or substring match on name or package
+    if (
+      compName.includes(q) ||
+      q.includes(compName) ||
+      (compPackages && compPackages.includes(q))
+    ) {
+      return true;
+    }
 
-    // Word-level match (e.g. "mics", "esp32", "arduino", "relay", "tft")
+    // Word-level match (e.g. "mics", "esp32", "arduino", "relay", "tft", "ssop", "soic", "sensor", "ics")
     const hasWordMatch = words.some(
       (w) =>
         w !== 'what' &&
         w !== 'have' &&
         w !== 'with' &&
         w !== 'kicad' &&
-        (compName.includes(w) || compTags.includes(w) || compDesc.includes(w))
+        w !== 'do' &&
+        w !== 'you' &&
+        w !== 'the' &&
+        w !== 'for' &&
+        w !== 'in' &&
+        w !== 'of' &&
+        w !== 'me' &&
+        w !== 'show' &&
+        w !== 'list' &&
+        w !== 'available' &&
+        w !== 'component' &&
+        w !== 'components' &&
+        w !== 'package' &&
+        w !== 'packages' &&
+        (compName.includes(w) ||
+          compTags.includes(w) ||
+          compDesc.includes(w) ||
+          compCategory.includes(w) ||
+          compPackages.includes(w))
     );
 
     return hasWordMatch;
@@ -88,23 +116,67 @@ export async function POST(request: Request) {
 
     const lastUserQuery = rawMessages[rawMessages.length - 1]?.content?.trim() || '';
 
-    // 1. Fetch live components from Supabase for real-time catalog awareness
+    // 1. Fetch live components (with category & package variants) from Supabase
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
     const supabaseKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder';
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    const { data: catalogComponents } = await supabase
+    let catalogComponents: Array<{
+      id: number | string;
+      name: string;
+      description?: string | null;
+      tags?: string | null;
+      category?: string | null;
+    }> = [];
+
+    const { data: fullComponents, error: compErr } = await supabase
       .from('components')
-      .select('id, name, description, tags')
+      .select('id, name, description, tags, category')
       .order('id', { ascending: true });
 
-    const components: ComponentRecord[] = (catalogComponents || []).map((c) => ({
-      id: c.id,
-      name: c.name,
-      description: c.description,
-      tags: c.tags,
-    }));
+    if (compErr) {
+      // Fallback if category column migration hasn't been executed yet
+      const { data: basicComponents } = await supabase
+        .from('components')
+        .select('id, name, description, tags')
+        .order('id', { ascending: true });
+      catalogComponents = basicComponents || [];
+    } else {
+      catalogComponents = fullComponents || [];
+    }
+
+    // Fetch package variants gracefully
+    const packagesByComponent = new Map<string, string[]>();
+    try {
+      const { data: packageRows, error: pkgErr } = await supabase
+        .from('component_packages')
+        .select('component_id, package_name')
+        .order('id', { ascending: true });
+
+      if (!pkgErr && packageRows) {
+        for (const row of packageRows as Array<{ component_id: number | string; package_name: string }>) {
+          const key = String(row.component_id);
+          const list = packagesByComponent.get(key) || [];
+          list.push(row.package_name);
+          packagesByComponent.set(key, list);
+        }
+      }
+    } catch (pkgCatchErr) {
+      console.warn('[AI Assistant] component_packages fetch note:', pkgCatchErr);
+    }
+
+    const components: ComponentRecord[] = catalogComponents.map((c) => {
+      const pkgs = packagesByComponent.get(String(c.id)) || [];
+      return {
+        id: c.id,
+        name: c.name,
+        description: c.description,
+        tags: c.tags,
+        category: c.category || 'Other',
+        packages: pkgs.length > 0 ? pkgs : undefined,
+      };
+    });
 
     // 2. FAST-PATH 1: Instant General Catalog Lookup (< 100ms)
     if (isGeneralCatalogRequest(lastUserQuery)) {
@@ -122,7 +194,7 @@ export async function POST(request: Request) {
     }
 
     // 3. FAST-PATH 2: Direct Search on Short Query (< 100ms)
-    // E.g., user types "MICS 2714", "ESP32", "Arduino", "Do you have relay?"
+    // E.g., user types "MICS 2714", "ESP32", "CD74HC4067", "SSOP", "Do you have relay?"
     const matched = findMatchingComponents(lastUserQuery, components);
     const isDirectSearch =
       matched.length > 0 &&
@@ -130,8 +202,15 @@ export async function POST(request: Request) {
         /^(do you have|is there|find|search|show me|have you got|got|available)\s+/i.test(lastUserQuery));
 
     if (isDirectSearch) {
+      const summary = matched
+        .map((m) => {
+          const pkgNote = m.packages && m.packages.length > 0 ? ` (${m.packages.join(', ')})` : '';
+          return `[${m.name}](/components/${m.id})${pkgNote}`;
+        })
+        .join(', ');
+
       return NextResponse.json({
-        reply: `Yes, we have ${matched.map((m) => `[${m.name}](/components/${m.id})`).join(', ')} available in our catalog for free KiCAD download:`,
+        reply: `Yes, we have ${summary} available in our catalog for free KiCAD download:`,
         matchedComponents: matched,
       });
     }
@@ -146,10 +225,17 @@ export async function POST(request: Request) {
       });
     }
 
-    // 5. Build Compact System Instructions (Direct Answers Only, Zero Boilerplate)
+    // 5. Build Compact System Instructions (Includes Category & Package Variants)
     const catalogSummary = components
-      .map((c) => `[${c.name}](/components/${c.id}) (ID #${c.id})`)
-      .join(', ');
+      .map((c) => {
+        const metaParts = [`ID #${c.id}`];
+        if (c.category) metaParts.push(`Category: ${c.category}`);
+        if (c.packages && c.packages.length > 0) {
+          metaParts.push(`Packages: ${c.packages.join(', ')}`);
+        }
+        return `[${c.name}](/components/${c.id}) (${metaParts.join(', ')})`;
+      })
+      .join('; ');
 
     const systemInstruction = `
 You are the S SQUARE ELECTRONICS AI Assistant for S SQUARE ELECTRONICS PCB Component Hub (https://pcb-platform.vercel.app).
@@ -161,7 +247,7 @@ CRITICAL RULES:
 1. ONLY answer the specific question asked in 1 to 3 concise sentences maximum.
 2. NEVER include promotional boilerplate, footers, disclaimers, or "What's included" sections.
 3. NEVER use raw markdown headers (###, ##, #) or blockquotes (>). Use plain sentences or short bullet items only.
-4. When mentioning an available component, format its link exactly as [Component Name](/components/{id}).
+4. When mentioning an available component, format its link exactly as [Component Name](/components/{id}) and mention its available packages or category if relevant to the question.
 5. Only provide the link to [Request Component](/request/component) if the user explicitly asks for a part NOT in our catalog.
 6. Only provide the link to [Request Project Design](/request/project) if the user explicitly asks for custom PCB board design, routing, or Gerber manufacturing files.
 7. If the user asks in Tanglish (Tamil + English), reply naturally and concisely in Tanglish.
