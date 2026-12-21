@@ -433,7 +433,7 @@ export default function ComponentDetails() {
             {compCategory}
           </Link>
           <span>/</span>
-          <span className="font-mono text-slate-800 font-bold truncate max-w-[180px] sm:max-w-none">
+          <span className="text-slate-800 font-bold truncate max-w-[180px] sm:max-w-none">
             {compMpn}
           </span>
         </nav>
@@ -472,7 +472,7 @@ export default function ComponentDetails() {
               </span>
             )}
             {activePinCount && (
-              <span className="text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-full">
+              <span className="text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-full">
                 {activePinCount} Pins
               </span>
             )}
@@ -489,7 +489,7 @@ export default function ComponentDetails() {
               type="button"
               onClick={handleCopyMpn}
               title="Click to copy Manufacturer Part Number"
-              className="inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-bold bg-slate-100 hover:bg-blue-50 text-slate-800 hover:text-blue-700 border border-slate-200 hover:border-blue-200 px-2.5 py-1 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold bg-slate-100 hover:bg-blue-50 text-slate-800 hover:text-blue-700 border border-slate-200 hover:border-blue-200 px-2.5 py-1 rounded-lg transition-colors"
             >
               <span>{compMpn}</span>
               <span className="text-[11px]">{copiedMpn ? '✓ Copied' : 'Copy'}</span>
@@ -503,10 +503,10 @@ export default function ComponentDetails() {
               </span>
             )}
             <span>
-              ID: <strong className="font-mono text-slate-800">#{comp.id}</strong>
+              ID: <strong className="text-slate-800">#{comp.id}</strong>
             </span>
             <span>
-              Downloads: <strong className="font-mono text-slate-800">{downloadCount}</strong>
+              Downloads: <strong className="text-slate-800">{downloadCount}</strong>
             </span>
           </div>
         </div>
@@ -599,7 +599,7 @@ export default function ComponentDetails() {
                 {specRows.map(([key, value]) => (
                   <tr key={key} className="hover:bg-slate-50/70">
                     <td className="py-2.5 px-4 font-bold text-slate-500 w-[45%]">{key}</td>
-                    <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 break-words">
+                    <td className="py-2.5 px-4 font-semibold text-slate-900 break-words">
                       {value}
                     </td>
                   </tr>
@@ -619,7 +619,7 @@ export default function ComponentDetails() {
               {activePackage && (
                 <span className="text-xs font-bold text-slate-500">
                   Active Package:{' '}
-                  <strong className="font-mono text-blue-700">
+                  <strong className="text-blue-700">
                     {activePackage.package_name}
                   </strong>
                 </span>
@@ -641,7 +641,7 @@ export default function ComponentDetails() {
                           key={pkg.id}
                           type="button"
                           onClick={() => setSelectedPackageId(pkg.id)}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all border ${
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${
                             isSelected
                               ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/20'
                               : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200'
@@ -681,7 +681,7 @@ export default function ComponentDetails() {
                                 : 'hover:bg-slate-50 text-slate-700'
                             }`}
                           >
-                            <td className="py-2 px-3 font-mono font-black">
+                            <td className="py-2 px-3 font-black">
                               <span className="inline-flex items-center gap-1.5">
                                 {isSelected && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
@@ -692,11 +692,11 @@ export default function ComponentDetails() {
                             <td className="py-2 px-3 font-bold">
                               {pkg.mounting_type || normalizeMountingType(comp.mounting_type)}
                             </td>
-                            <td className="py-2 px-3 font-mono">
+                            <td className="py-2 px-3">
                               {pkg.pin_count ?? comp.pin_count ?? '—'}
                             </td>
-                            <td className="py-2 px-3 font-mono">{pkg.pitch_mm || '—'}</td>
-                            <td className="py-2 px-3 font-mono">{pkg.dimensions || '—'}</td>
+                            <td className="py-2 px-3">{pkg.pitch_mm || '—'}</td>
+                            <td className="py-2 px-3">{pkg.dimensions || '—'}</td>
                             <td className="py-2 px-3 text-center">
                               {hasPkg3D ? (
                                 <span className="text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded">
@@ -846,18 +846,18 @@ export default function ComponentDetails() {
                 <ol className="list-decimal list-inside space-y-2 leading-relaxed">
                   <li>
                     <strong>Symbol (`.kicad_sym`):</strong> Open KiCad Symbol Editor →{' '}
-                    <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
                       File &gt; Add Library...
                     </span>{' '}
                     and pick the downloaded `.kicad_sym` file.
                   </li>
                   <li>
                     <strong>Footprint (`.kicad_mod`):</strong> Put the `.kicad_mod` inside a{' '}
-                    <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
                       &lt;name&gt;.pretty
                     </span>{' '}
                     folder, then add it via Footprint Editor →{' '}
-                    <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
                       File &gt; Add Library...
                     </span>
                     .
@@ -928,7 +928,7 @@ export default function ComponentDetails() {
                   </div>
                   <div className="p-4 flex-1 flex flex-col justify-between gap-2">
                     <div>
-                      <p className="font-mono font-black text-sm text-slate-900 group-hover:text-blue-600 truncate">
+                      <p className="font-black text-sm text-slate-900 group-hover:text-blue-600 truncate">
                         {item.mpn || item.name}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate mt-0.5">
@@ -943,7 +943,7 @@ export default function ComponentDetails() {
                       >
                         {normalizeMountingType(item.mounting_type)}
                       </span>
-                      <span className="font-mono text-slate-400">
+                      <span className="text-slate-400">
                         {item.download_count || 0} DL
                       </span>
                     </div>
@@ -1032,7 +1032,7 @@ export default function ComponentDetails() {
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-xl font-black text-slate-900">Report a Library Issue</h3>
-                <p className="text-xs font-mono text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {compMpn}
                   {activePackage ? ` · ${activePackage.package_name}` : ''}
                 </p>

@@ -162,7 +162,7 @@ export default function CadPreviewInspector({
               type="button"
               onClick={handleReset}
               title="Reset zoom & pan"
-              className={`${toolbarBtnClass} font-mono min-w-[44px] text-center`}
+              className={`${toolbarBtnClass} min-w-[44px] text-center`}
             >
               {zoom.toFixed(1)}x
             </button>
@@ -257,7 +257,7 @@ export default function CadPreviewInspector({
       {/* Bottom Zoom Hint */}
       {imageUrl && (
         <div
-          className={`absolute bottom-2 right-2.5 z-20 pointer-events-none text-[10px] font-mono px-1.5 py-0.5 rounded ${
+          className={`absolute bottom-2 right-2.5 z-20 pointer-events-none text-[10px] px-1.5 py-0.5 rounded ${
             isDark
               ? 'bg-slate-900/75 text-slate-400'
               : 'bg-white/80 text-slate-500 border border-slate-200/70'

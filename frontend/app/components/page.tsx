@@ -468,9 +468,9 @@ function CatalogContent() {
           </h1>
           <p className="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto mt-2.5 font-medium leading-relaxed">
             Search, filter, compare, and download verified KiCad symbols (
-            <code className="text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-mono text-xs sm:text-sm">.kicad_sym</code>
+            <code className="text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded text-xs sm:text-sm">.kicad_sym</code>
             ), footprints (
-            <code className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-mono text-xs sm:text-sm">.kicad_mod</code>
+            <code className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded text-xs sm:text-sm">.kicad_mod</code>
             ), and 3D models.
           </p>
 
@@ -656,7 +656,7 @@ function CatalogContent() {
             {selectedCategory === 'All' ? 'Components' : selectedCategory}
           </h2>
           {!loading && (
-            <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 font-mono">
+            <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
               Showing {components.length} of {allComponents.length} components
             </span>
           )}
@@ -818,7 +818,7 @@ function CatalogContent() {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <Link href={`/components/${comp.id}`} className="min-w-0 group">
-                          <h3 className="font-mono text-base sm:text-lg font-black text-slate-900 tracking-tight truncate group-hover:text-blue-600 transition-colors">
+                          <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate group-hover:text-blue-600 transition-colors">
                             {meta.mpn || comp.name}
                           </h3>
                           {comp.name && meta.mpn && meta.mpn.toLowerCase() !== comp.name.toLowerCase() && (
@@ -828,7 +828,7 @@ function CatalogContent() {
                           )}
                         </Link>
                         {meta.displayPinCount && (
-                          <span className="text-[11px] font-mono font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md flex-shrink-0">
+                          <span className="text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md flex-shrink-0">
                             {meta.displayPinCount}P
                           </span>
                         )}
@@ -857,28 +857,28 @@ function CatalogContent() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap gap-1">
                           {meta.hasSymbol && (
-                            <span className="text-[10px] font-mono font-black bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">
+                            <span className="text-[10px] font-black bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">
                               Sym
                             </span>
                           )}
                           {meta.hasFootprint && (
-                            <span className="text-[10px] font-mono font-black bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">
+                            <span className="text-[10px] font-black bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">
                               FP
                             </span>
                           )}
                           {meta.has3D && (
-                            <span className="text-[10px] font-mono font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">
+                            <span className="text-[10px] font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">
                               3D
                             </span>
                           )}
                           {meta.hasDatasheet && (
-                            <span className="text-[10px] font-mono font-black bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-100">
+                            <span className="text-[10px] font-black bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-100">
                               PDF
                             </span>
                           )}
                         </div>
 
-                        <span className="text-[11px] font-mono font-bold text-slate-400">
+                        <span className="text-[11px] font-bold text-slate-400">
                           {meta.downloads} DL
                         </span>
                       </div>
@@ -960,7 +960,7 @@ function CatalogContent() {
                           <div className="min-w-0">
                             <Link
                               href={`/components/${comp.id}`}
-                              className="font-mono font-black text-sm text-slate-900 hover:text-blue-600 transition-colors block truncate"
+                              className="font-black text-sm text-slate-900 hover:text-blue-600 transition-colors block truncate"
                             >
                               {meta.mpn || comp.name}
                             </Link>
@@ -984,7 +984,7 @@ function CatalogContent() {
                           {meta.mounting}
                         </span>
                       </td>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                      <td className="py-3 px-3 font-bold text-slate-700">
                         {meta.displayPinCount ?? '—'}
                       </td>
                       <td className="py-3 px-3">
@@ -993,7 +993,7 @@ function CatalogContent() {
                             {meta.pkgs.slice(0, 3).map((p) => (
                               <span
                                 key={p.id}
-                                className="font-mono text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded"
+                                className="text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded"
                               >
                                 {p.package_name}
                               </span>
@@ -1011,28 +1011,28 @@ function CatalogContent() {
                       <td className="py-3 px-3">
                         <div className="flex flex-wrap gap-1">
                           {meta.hasSymbol && (
-                            <span className="text-[10px] font-mono font-black bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">
+                            <span className="text-[10px] font-black bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100">
                               Sym
                             </span>
                           )}
                           {meta.hasFootprint && (
-                            <span className="text-[10px] font-mono font-black bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">
+                            <span className="text-[10px] font-black bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100">
                               FP
                             </span>
                           )}
                           {meta.has3D && (
-                            <span className="text-[10px] font-mono font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">
+                            <span className="text-[10px] font-black bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">
                               3D
                             </span>
                           )}
                           {meta.hasDatasheet && (
-                            <span className="text-[10px] font-mono font-black bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-100">
+                            <span className="text-[10px] font-black bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-100">
                               PDF
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-600">
+                      <td className="py-3 px-3 text-right font-bold text-slate-600">
                         {meta.downloads}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -1077,7 +1077,7 @@ function CatalogContent() {
                 key={c.id}
                 type="button"
                 onClick={() => toggleCompare(c.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono font-bold whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold whitespace-nowrap"
               >
                 <span>{c.mpn || c.name}</span>
                 <span className="text-slate-400">&times;</span>
@@ -1164,7 +1164,7 @@ function CatalogContent() {
                             </div>
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <p className="font-mono font-black text-slate-900">
+                                <p className="font-black text-slate-900">
                                   {comp.mpn || comp.name}
                                 </p>
                                 <p className="text-[11px] font-semibold text-slate-500">
@@ -1191,7 +1191,7 @@ function CatalogContent() {
                     {
                       label: 'MPN',
                       render: (c: ComponentRecord) => (
-                        <span className="font-mono font-bold text-slate-900">
+                        <span className="font-bold text-slate-900">
                           {c.mpn || c.name}
                         </span>
                       ),
@@ -1247,7 +1247,7 @@ function CatalogContent() {
                     {
                       label: 'Downloads',
                       render: (c: ComponentRecord) => (
-                        <span className="font-mono font-bold">{c.download_count || 0}</span>
+                        <span className="font-bold">{c.download_count || 0}</span>
                       ),
                     },
                     ...compareSpecKeys.map((specKey) => ({

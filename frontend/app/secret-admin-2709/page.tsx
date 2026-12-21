@@ -1364,7 +1364,7 @@ export default function AdminDashboard() {
                     value={mpn}
                     onChange={(e) => setMpn(e.target.value)}
                     placeholder="e.g. CD74HC4067SM96"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                   />
                 </div>
 
@@ -1402,7 +1402,7 @@ export default function AdminDashboard() {
                     value={pinCount}
                     onChange={(e) => setPinCount(e.target.value)}
                     placeholder="e.g. 24"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                   />
                 </div>
 
@@ -1482,7 +1482,7 @@ export default function AdminDashboard() {
                         value={spec.value}
                         onChange={(e) => updateSpecDraft(spec.localKey, { value: e.target.value })}
                         placeholder="Value (e.g. 2V - 6V)"
-                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-mono text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
                       />
                       <button
                         type="button"
@@ -1692,7 +1692,7 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { pin_count: e.target.value })
                               }
                               placeholder="e.g. 24"
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
                             />
                           </div>
 
@@ -1705,7 +1705,7 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { pitch_mm: e.target.value })
                               }
                               placeholder="e.g. 0.65 mm"
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
                             />
                           </div>
 
@@ -1718,7 +1718,7 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { dimensions: e.target.value })
                               }
                               placeholder="e.g. 8.2 x 5.3 mm"
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
                             />
                           </div>
                         </div>
