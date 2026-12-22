@@ -1,43 +1,58 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import KiCadVectorRenderer from '@/components/KiCadVectorRenderer';
 
 interface CadPreviewInspectorProps {
   imageUrl?: string | null;
+  vectorFileUrl?: string | null;
+  partHint?: string;
   alt: string;
   emptyLabel: string;
   defaultTheme?: 'light' | 'dark';
-  variant?: 'symbol' | 'footprint';
+  variant?: 'photo' | 'symbol' | 'footprint';
   toolbarSlot?: React.ReactNode;
 }
 
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 4;
+const MAX_ZOOM = 8;
 const ZOOM_STEP = 0.5;
 
 export default function CadPreviewInspector({
   imageUrl,
+  vectorFileUrl,
+  partHint,
   alt,
   emptyLabel,
   defaultTheme = 'light',
-  variant = 'symbol',
+  variant = 'photo',
   toolbarSlot,
 }: CadPreviewInspectorProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, originX: 0, originY: 0 });
   const [showGrid, setShowGrid] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
   const [canvasTheme, setCanvasTheme] = useState<'light' | 'dark'>(defaultTheme);
+  const [vectorFailed, setVectorFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const canUseVector =
+    (variant === 'symbol' || variant === 'footprint') &&
+    Boolean(vectorFileUrl) &&
+    !vectorFailed;
 
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-  }, [imageUrl]);
+    setVectorFailed(false);
+  }, [imageUrl, vectorFileUrl, variant]);
 
   useEffect(() => {
     setCanvasTheme(defaultTheme);
-  }, [defaultTheme]);
+  }, [defaultTheme, variant]);
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -48,36 +63,46 @@ export default function CadPreviewInspector({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen]);
 
+  const handleVectorError = useCallback(() => {
+    setVectorFailed(true);
+  }, []);
+
   const clampZoom = (val: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(val.toFixed(2))));
 
-  const handleZoomIn = () => setZoom((z) => clampZoom(z + ZOOM_STEP));
+  const handleZoomIn = () =>
+    setZoom((z) => clampZoom(z >= 3 ? z + 1 : z + ZOOM_STEP));
+
   const handleZoomOut = () =>
     setZoom((z) => {
-      const next = clampZoom(z - ZOOM_STEP);
+      const step = z > 3 ? 1 : ZOOM_STEP;
+      const next = clampZoom(z - step);
       if (next === 1) setPan({ x: 0, y: 0 });
       return next;
     });
+
   const handleReset = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
 
+  const hasContent = canUseVector || Boolean(imageUrl);
+
   const handleWheel = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
-      if (!imageUrl) return;
+      if (!hasContent) return;
       e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.25 : -0.25;
+      const delta = e.deltaY < 0 ? (zoom >= 3 ? 0.5 : 0.25) : zoom > 3 ? -0.5 : -0.25;
       setZoom((prev) => {
         const next = clampZoom(prev + delta);
         if (next === 1) setPan({ x: 0, y: 0 });
         return next;
       });
     },
-    [imageUrl]
+    [hasContent, zoom]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (zoom <= 1 || !imageUrl) return;
+    if (zoom <= 1 || !hasContent) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     dragStartRef.current = { x: e.clientX, y: e.clientY, originX: pan.x, originY: pan.y };
@@ -99,7 +124,11 @@ export default function CadPreviewInspector({
   };
 
   const isDark = canvasTheme === 'dark';
-  const stageBg = isDark ? 'bg-primary text-[#B6B5AF]' : 'bg-surface-container text-on-surface-variant';
+  const stageBg = isDark
+    ? 'bg-primary text-[#B6B5AF]'
+    : variant === 'symbol'
+    ? 'bg-surface-container-low border border-outline text-on-surface-variant'
+    : 'bg-surface-container text-on-surface-variant';
 
   const gridStyle = showGrid
     ? {
@@ -111,12 +140,33 @@ export default function CadPreviewInspector({
     : undefined;
 
   const renderControls = (isFullscreen: boolean) => (
-    <div className={`flex items-center gap-3 ${isFullscreen ? 'text-white/80' : 'text-on-surface-variant'}`}>
+    <div className={`flex flex-wrap items-center gap-2.5 sm:gap-3 ${isFullscreen ? 'text-white/80' : 'text-on-surface-variant'}`}>
+      {/* Quiet optional Labels toggle for Vector Symbol / Footprint views */}
+      {canUseVector && (
+        <>
+          <button
+            type="button"
+            onClick={() => setShowLabels((l) => !l)}
+            title={showLabels ? 'Hide pin/pad labels' : 'Show pin/pad labels'}
+            className={`font-label text-[12px] font-medium px-1.5 py-0.5 transition-colors ${
+              showLabels
+                ? 'text-accent'
+                : isFullscreen
+                ? 'text-white/75 hover:text-white'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            Labels
+          </button>
+          <span className={`h-3.5 w-px ${isFullscreen ? 'bg-white/20' : 'bg-outline'}`} aria-hidden="true" />
+        </>
+      )}
+
       <div className="flex items-center gap-1.5 font-label text-[12px] tabular-nums">
         <button
           type="button"
           onClick={handleZoomOut}
-          disabled={!imageUrl || zoom <= MIN_ZOOM}
+          disabled={!hasContent || zoom <= MIN_ZOOM}
           aria-label="Zoom out"
           className={`w-6 h-6 inline-flex items-center justify-center disabled:opacity-30 transition-colors ${isFullscreen ? 'hover:text-white' : 'hover:text-on-surface'}`}
         >
@@ -125,7 +175,7 @@ export default function CadPreviewInspector({
         <button
           type="button"
           onClick={handleReset}
-          disabled={!imageUrl}
+          disabled={!hasContent}
           title="Reset zoom"
           className={`min-w-[40px] text-center disabled:opacity-30 ${isFullscreen ? 'text-white' : 'text-on-surface'}`}
         >
@@ -134,7 +184,7 @@ export default function CadPreviewInspector({
         <button
           type="button"
           onClick={handleZoomIn}
-          disabled={!imageUrl || zoom >= MAX_ZOOM}
+          disabled={!hasContent || zoom >= MAX_ZOOM}
           aria-label="Zoom in"
           className={`w-6 h-6 inline-flex items-center justify-center disabled:opacity-30 transition-colors ${isFullscreen ? 'hover:text-white' : 'hover:text-on-surface'}`}
         >
@@ -147,7 +197,7 @@ export default function CadPreviewInspector({
       <button
         type="button"
         onClick={() => setShowGrid((g) => !g)}
-        disabled={!imageUrl}
+        disabled={!hasContent}
         aria-label="Toggle grid"
         title="Toggle grid"
         className={`w-7 h-7 inline-flex items-center justify-center disabled:opacity-30 transition-colors ${
@@ -166,7 +216,7 @@ export default function CadPreviewInspector({
       <button
         type="button"
         onClick={() => setCanvasTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        disabled={!imageUrl}
+        disabled={!hasContent}
         aria-label="Toggle canvas polarity"
         title={isDark ? 'Switch to light canvas' : 'Switch to dark canvas'}
         className={`w-7 h-7 inline-flex items-center justify-center disabled:opacity-30 transition-colors ${isFullscreen ? 'hover:text-white' : 'hover:text-on-surface'}`}
@@ -189,7 +239,7 @@ export default function CadPreviewInspector({
         <button
           type="button"
           onClick={() => setLightboxOpen(true)}
-          disabled={!imageUrl}
+          disabled={!hasContent}
           aria-label="Fullscreen"
           title="Fullscreen"
           className="w-7 h-7 inline-flex items-center justify-center hover:text-on-surface disabled:opacity-30 transition-colors"
@@ -212,33 +262,66 @@ export default function CadPreviewInspector({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className={`relative overflow-hidden select-none flex items-center justify-center rounded-sm ${stageBg} ${
-        isFullscreen ? 'w-full h-full min-h-[75vh]' : 'aspect-[4/3] w-full p-10 sm:p-14'
+      className={`relative overflow-hidden select-none flex items-center justify-center rounded-sm transition-colors duration-200 ${stageBg} ${
+        isFullscreen ? 'w-full h-full min-h-[75vh]' : 'aspect-[4/3] w-full p-8 sm:p-12'
       } ${zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
       style={gridStyle}
     >
-      {imageUrl ? (
-        <div
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={`${variant}-${canUseVector ? vectorFileUrl : imageUrl || 'empty'}`}
+          initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.97 }}
+          animate={prefersReducedMotion ? undefined : { opacity: 1, scale: 1 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.98 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           className="relative z-10 flex items-center justify-center w-full h-full"
-          style={{
-            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-            transition: isDragging ? 'none' : 'transform 140ms ease-out',
-            transformOrigin: 'center center',
-          }}
         >
-          <img
-            src={imageUrl}
-            alt={alt}
-            draggable={false}
-            className={`${
-              isFullscreen ? 'max-h-[72vh] max-w-[85vw]' : 'max-h-full max-w-full'
-            } object-contain pointer-events-none ${
-              !isDark && variant === 'symbol' ? 'mix-blend-multiply' : ''
-            }`}
-          />
-        </div>
-      ) : (
-        <p className="text-[13px] relative z-10">{emptyLabel}</p>
+          {hasContent ? (
+            <div
+              className="flex items-center justify-center w-full h-full"
+              style={{
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                transition: isDragging ? 'none' : 'transform 140ms ease-out',
+                transformOrigin: 'center center',
+              }}
+            >
+              {canUseVector && vectorFileUrl && (variant === 'symbol' || variant === 'footprint') ? (
+                <KiCadVectorRenderer
+                  fileUrl={vectorFileUrl}
+                  mode={variant}
+                  partHint={partHint}
+                  isDark={isDark}
+                  showLabels={showLabels}
+                  onError={handleVectorError}
+                />
+              ) : imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt={alt}
+                  draggable={false}
+                  className={`${
+                    isFullscreen ? 'max-h-[72vh] max-w-[85vw]' : 'max-h-full max-w-full'
+                  } object-contain pointer-events-none ${
+                    !isDark && variant !== 'footprint' ? 'mix-blend-multiply' : ''
+                  }`}
+                />
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-[13px]">{emptyLabel}</p>
+          )}
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Quiet vector mode badge in corner */}
+      {canUseVector && !isFullscreen && (
+        <span
+          className={`pointer-events-none absolute bottom-3 right-3.5 text-[11px] font-medium tracking-[0.02em] ${
+            isDark ? 'text-white/45' : 'text-on-surface-variant/75'
+          }`}
+        >
+          Vector SVG · Up to 800%
+        </span>
       )}
     </div>
   );

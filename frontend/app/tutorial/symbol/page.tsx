@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import TutorialStepCard from '@/components/TutorialStepCard';
+import { ClipMaskReveal } from '@/components/KineticMotion';
 
 export const metadata = {
   title: 'KiCAD Symbol Tutorial — S Square Electronics',
@@ -22,9 +23,11 @@ export default function SymbolTutorialPage() {
   return (
     <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 sm:px-12 pt-14 sm:pt-16 pb-24">
       <div className="pb-6">
-        <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface mb-6">
-          KiCad Import Guide
-        </h1>
+        <ClipMaskReveal immediate className="mb-6">
+          <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface">
+            KiCad Import Guide
+          </h1>
+        </ClipMaskReveal>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline">
           <div role="tablist" aria-label="Guide mode" className="flex items-center gap-8">
             <span

@@ -47,6 +47,7 @@ const config: Config = {
         "page-margin": "48px",
       },
       fontFamily: {
+        brand: ["var(--font-brand)", "Instrument Serif", "Georgia", "serif"],
         sans: ["var(--font-instrument-sans)", "Instrument Sans", "Helvetica Neue", "Arial", "sans-serif"],
         display: ["var(--font-instrument-sans)", "Instrument Sans", "Helvetica Neue", "Arial", "sans-serif"],
         headline: ["var(--font-instrument-sans)", "Instrument Sans", "Helvetica Neue", "Arial", "sans-serif"],

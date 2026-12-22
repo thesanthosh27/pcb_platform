@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import JSZip from 'jszip';
 import CadPreviewInspector from '@/components/CadPreviewInspector';
+import { RollerText } from '@/components/KineticMotion';
 import {
   cleanFileSegment,
   normalizeCategory,
@@ -30,7 +31,7 @@ export default function ComponentDetails() {
   const [packages, setPackages] = useState<ComponentPackageRecord[]>([]);
   const [related, setRelated] = useState<ComponentRecord[]>([]);
   const [selectedPackageId, setSelectedPackageId] = useState<string | number | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<'footprint' | 'symbol' | 'photo'>('footprint');
+  const [inspectorTab, setInspectorTab] = useState<'photo' | 'symbol' | 'footprint'>('photo');
   const [loading, setLoading] = useState(true);
   const [downloadCount, setDownloadCount] = useState<number>(0);
   const [copiedMpn, setCopiedMpn] = useState(false);
@@ -398,15 +399,23 @@ export default function ComponentDetails() {
         <div>
           <CadPreviewInspector
             imageUrl={activeCanvasImage}
+            vectorFileUrl={
+              inspectorTab === 'symbol'
+                ? activeSymbolFileUrl
+                : inspectorTab === 'footprint'
+                ? activeFootprintFileUrl
+                : null
+            }
+            partHint={compMpn || comp.name}
             alt={`${comp.name} ${inspectorTab}`}
             emptyLabel={`No ${inspectorTab} preview`}
-            defaultTheme="light"
-            variant={inspectorTab === 'footprint' ? 'footprint' : 'symbol'}
+            defaultTheme={inspectorTab === 'footprint' ? 'dark' : 'light'}
+            variant={inspectorTab}
             toolbarSlot={
               <div role="tablist" aria-label="CAD preview mode" className="flex items-center gap-6">
-                {(['footprint', 'symbol', 'photo'] as const).map((tabId) => {
+                {(['photo', 'symbol', 'footprint'] as const).map((tabId) => {
                   const active = inspectorTab === tabId;
-                  const label = tabId === 'footprint' ? 'Footprint' : tabId === 'symbol' ? 'Symbol' : 'Photo';
+                  const label = tabId === 'photo' ? 'Photo' : tabId === 'symbol' ? 'Symbol' : 'Footprint';
                   return (
                     <button
                       key={tabId}
@@ -458,7 +467,6 @@ export default function ComponentDetails() {
                           key={pkg.id}
                           onClick={() => {
                             setSelectedPackageId(pkg.id);
-                            setInspectorTab('footprint');
                           }}
                           className={`cursor-pointer transition-colors duration-100 ${
                             isSelected ? 'bg-surface-container-low' : 'hover:bg-surface-container-low'
@@ -534,7 +542,6 @@ export default function ComponentDetails() {
                     type="button"
                     onClick={() => {
                       setSelectedPackageId(pkg.id);
-                      setInspectorTab('footprint');
                     }}
                     className={`px-4 py-2 rounded-sm font-label text-[13px] font-medium transition-colors duration-100 ${
                       isSelected
@@ -555,9 +562,11 @@ export default function ComponentDetails() {
               type="button"
               onClick={handleDownloadBundleZip}
               disabled={!hasAnyBundleAsset || bundlingZip}
-              className="w-full inline-flex items-center justify-center px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="group w-full inline-flex items-center justify-center px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {bundlingZip ? 'Preparing bundle...' : 'Download KiCad bundle (.zip)'}
+              <RollerText>
+                {bundlingZip ? 'Preparing bundle...' : 'Download KiCad bundle (.zip)'}
+              </RollerText>
             </button>
             {bundleCaptionParts.length > 0 && (
               <p className="font-label text-[12px] text-on-surface-variant text-center mt-2 tabular-nums">

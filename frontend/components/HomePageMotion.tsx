@@ -5,33 +5,43 @@ import Link from 'next/link';
 import {
   AnimatePresence,
   motion,
-  useAnimationFrame,
-  useMotionValue,
   useReducedMotion,
   useScroll,
   useSpring,
   useTransform,
-  useVelocity,
 } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import {
-  COMPONENT_CATEGORIES,
+  ClipMaskReveal,
+  KINETIC_EASE,
+  RollerText,
+  WordReveal,
+} from '@/components/KineticMotion';
+import {
   normalizeCategory,
   type ComponentPackageRecord,
   type ComponentRecord,
 } from '@/lib/componentCategories';
 
-function FloatingHeroFrame({
+function EnclosedShowcaseBay({
   src,
   alt,
+  tag,
+  label,
   className,
   parallaxY,
+  floatDuration,
+  floatDelay,
   prefersReducedMotion,
 }: {
   src: string;
   alt: string;
+  tag: string;
+  label: string;
   className: string;
   parallaxY: any;
+  floatDuration: number;
+  floatDelay: number;
   prefersReducedMotion: boolean | null;
 }) {
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
@@ -41,76 +51,61 @@ function FloatingHeroFrame({
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setTilt({ rx: -ny * 10, ry: nx * 10 });
+    setTilt({ rx: -ny * 7, ry: nx * 7 });
   };
 
   const handleLeave = () => setTilt({ rx: 0, ry: 0 });
 
   return (
     <motion.div
-      style={prefersReducedMotion ? undefined : { y: parallaxY }}
-      initial={prefersReducedMotion ? undefined : { opacity: 0, y: 18 }}
+      initial={prefersReducedMotion ? undefined : { opacity: 0, y: 20 }}
       animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
-      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-      className={className}
+      transition={{ duration: 0.72, delay: floatDelay * 0.25, ease: KINETIC_EASE }}
+      onPointerMove={handleMove}
+      onPointerLeave={handleLeave}
+      className={`group relative flex flex-col justify-between bg-surface-container border border-outline hover:border-on-surface rounded-[2px] overflow-hidden transition-colors duration-200 ${className}`}
+      style={
+        prefersReducedMotion
+          ? undefined
+          : {
+              transform: `perspective(800px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+              transition: 'transform 180ms ease-out, border-color 180ms ease-out',
+            }
+      }
     >
-      <div
-        onPointerMove={handleMove}
-        onPointerLeave={handleLeave}
-        className="w-full h-full bg-surface-container rounded-sm overflow-hidden p-4 transition-transform duration-200 ease-out"
-        style={
-          prefersReducedMotion
-            ? undefined
-            : {
-                transform: `perspective(700px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              }
-        }
-      >
-        <img src={src} alt={alt} className="w-full h-full object-cover" />
+      {/* Top quiet engraved index bar */}
+      <div className="relative z-10 flex items-center justify-between px-4 pt-3.5 text-[11px] font-medium text-on-surface-variant">
+        <span className="tabular-nums">{tag}</span>
+        <span className="text-on-surface/70 group-hover:text-accent transition-colors duration-150">
+          {label}
+        </span>
       </div>
-    </motion.div>
-  );
-}
 
-function VelocityMarquee({ prefersReducedMotion }: { prefersReducedMotion: boolean | null }) {
-  const baseX = useMotionValue(0);
-  const { scrollY } = useScroll();
-  const scrollVelocity = useVelocity(scrollY);
-  const smoothVelocity = useSpring(scrollVelocity, { damping: 50, stiffness: 320 });
-  const velocityFactor = useTransform(smoothVelocity, [-1500, 1500], [-3.5, 3.5], { clamp: true });
-
-  useAnimationFrame((_t, delta) => {
-    if (prefersReducedMotion) return;
-    const moveBy = -(0.0022 + Math.abs(velocityFactor.get()) * 0.003) * delta;
-    let next = baseX.get() + moveBy;
-    if (next <= -33.3333) next += 33.3333;
-    if (next > 0) next -= 33.3333;
-    baseX.set(next);
-  });
-
-  const x = useTransform(baseX, (v) => `${v}%`);
-  const phrase = 'KiCad 8+ Verified \u00A0—\u00A0 Schematic Symbols \u00A0—\u00A0 PCB Footprints \u00A0—\u00A0 3D STEP Models';
-
-  return (
-    <section
-      aria-label="Library capabilities"
-      className="w-full border-t border-b border-outline py-5 overflow-hidden bg-surface"
-    >
+      {/* Hardware cutout stage with scroll parallax + subtle ambient float */}
       <motion.div
-        style={prefersReducedMotion ? undefined : { x }}
-        className="flex whitespace-nowrap gap-12 will-change-transform"
+        style={prefersReducedMotion ? undefined : { y: parallaxY }}
+        className="relative flex-1 flex items-center justify-center p-5 sm:p-7"
       >
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            aria-hidden={i > 0 ? true : undefined}
-            className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface-variant"
-          >
-            {phrase}
-          </span>
-        ))}
+        <motion.img
+          src={src}
+          alt={alt}
+          animate={
+            prefersReducedMotion
+              ? undefined
+              : {
+                  y: [0, -6, 0],
+                }
+          }
+          transition={{
+            duration: floatDuration,
+            delay: floatDelay,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+          className="w-full h-full max-h-[250px] object-contain transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+        />
       </motion.div>
-    </section>
+    </motion.div>
   );
 }
 
@@ -123,15 +118,23 @@ export default function HomePageMotion() {
   const [components, setComponents] = useState<ComponentRecord[]>([]);
   const [pkgCounts, setPkgCounts] = useState<Record<string, number>>({});
   const [activeDirIdx, setActiveDirIdx] = useState<number>(0);
+  const [dirPointerVel, setDirPointerVel] = useState<number>(0);
+  const lastPointerXRef = useRef<number>(0);
   const [loading, setLoading] = useState(true);
 
   const { scrollYProgress } = useScroll({
     target: heroRef,
     offset: ['start start', 'end start'],
   });
-  const parallax1 = useTransform(scrollYProgress, [0, 1], [0, -56]);
-  const parallax2 = useTransform(scrollYProgress, [0, 1], [0, -90]);
-  const parallax3 = useTransform(scrollYProgress, [0, 1], [0, -38]);
+  const smoothProgress = useSpring(scrollYProgress, { stiffness: 180, damping: 28, restDelta: 0.001 });
+
+  const driftLine1 = useTransform(smoothProgress, [0, 1], [0, -36]);
+  const driftLine2 = useTransform(smoothProgress, [0, 1], [0, 42]);
+  const driftLine3 = useTransform(smoothProgress, [0, 1], [0, -24]);
+
+  const bay1Parallax = useTransform(smoothProgress, [0, 1], [0, -22]);
+  const bay2Parallax = useTransform(smoothProgress, [0, 1], [0, -14]);
+  const bay3Parallax = useTransform(smoothProgress, [0, 1], [0, -28]);
 
   useEffect(() => {
     const loadHomeData = async () => {
@@ -173,35 +176,15 @@ export default function HomePageMotion() {
     router.push(trimmed ? `/components?q=${encodeURIComponent(trimmed)}` : '/components');
   };
 
-  const featuredParts = useMemo(() => components.slice(0, 4), [components]);
-  const recentAdditions = useMemo(() => components.slice(0, 6), [components]);
+  const handleDirPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (prefersReducedMotion) return;
+    const dx = e.clientX - lastPointerXRef.current;
+    lastPointerXRef.current = e.clientX;
+    const clamped = Math.max(-5, Math.min(5, dx * 0.25));
+    setDirPointerVel(clamped);
+  };
 
-  const categorySummary = useMemo(() => {
-    const counts: Record<string, number> = {};
-    components.forEach((comp) => {
-      const cat = normalizeCategory(comp.category);
-      counts[cat] = (counts[cat] || 0) + 1;
-    });
-    const baseList = [
-      'Microcontrollers',
-      'Integrated Circuits (ICs)',
-      'Transistors',
-      'Diodes',
-      'Displays',
-      'Sensors',
-    ];
-    // Include any additional categories that actually have items
-    COMPONENT_CATEGORIES.forEach((c) => {
-      if ((counts[c] || 0) > 0 && !baseList.includes(c)) {
-        baseList.push(c);
-      }
-    });
-    return baseList.map((name) => ({
-      name,
-      displayLabel: name === 'Integrated Circuits (ICs)' ? 'Integrated Circuits' : name,
-      count: counts[name] || 0,
-    }));
-  }, [components]);
+  const featuredParts = useMemo(() => components.slice(0, 4), [components]);
 
   const formatPkgMeta = (comp: ComponentRecord) => {
     const cat = normalizeCategory(comp.category);
@@ -212,122 +195,196 @@ export default function HomePageMotion() {
       : shortCat;
   };
 
-  const totalCount = components.length;
-
   return (
     <div className="w-full">
-      {/* Kinetic Editorial Hero (1:1 Stitch Layout) */}
+      {/* Hero Section */}
       <section
         ref={heroRef}
-        className="w-full max-w-[1440px] mx-auto px-6 sm:px-12 min-h-[calc(100vh-72px)] lg:min-h-[780px] flex flex-col justify-between pt-14 sm:pt-16 pb-12 relative"
+        className="w-full max-w-[1440px] mx-auto px-6 sm:px-12 pt-10 sm:pt-14 pb-16 sm:pb-20 border-b border-outline flex flex-col justify-between overflow-x-clip"
       >
-        <div className="relative py-6 sm:py-8">
-          {/* 3 Floating Warm Stone Hardware Frames (swappable via public/hero/hero-1..3.png) */}
-          <FloatingHeroFrame
-            src="/hero/hero-1.png"
-            alt="Precision PCB hardware reference 1"
-            className="hidden lg:block absolute right-12 -top-2 w-52 h-52"
-            parallaxY={parallax1}
-            prefersReducedMotion={prefersReducedMotion}
-          />
-          <FloatingHeroFrame
-            src="/hero/hero-2.png"
-            alt="Precision PCB hardware reference 2"
-            className="hidden lg:block absolute right-72 top-52 w-44 h-44"
-            parallaxY={parallax2}
-            prefersReducedMotion={prefersReducedMotion}
-          />
-          <FloatingHeroFrame
-            src="/hero/hero-3.png"
-            alt="Precision PCB hardware reference 3"
-            className="hidden lg:block absolute right-16 top-72 w-40 h-40"
-            parallaxY={parallax3}
-            prefersReducedMotion={prefersReducedMotion}
-          />
+        {/* Truly Centered Large Emblem + Instrument Serif Stacked Brand Lockup */}
+        <motion.div
+          initial={prefersReducedMotion ? undefined : { opacity: 0, y: 14 }}
+          animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.72, ease: KINETIC_EASE }}
+          className="flex flex-col items-center justify-center text-center w-full mx-auto pb-12 sm:pb-14"
+        >
+          {/* Precision-cropped square microchip emblem from public/logo.png (no duplicate PNG text) */}
+          <div className="relative h-24 w-24 sm:h-28 sm:w-28 md:h-32 md:w-32 overflow-hidden flex-shrink-0">
+            <img
+              src="/logo.png"
+              alt="S Square Electronics emblem"
+              className="absolute max-w-none select-none pointer-events-none"
+              style={{
+                width: '343%',
+                height: 'auto',
+                left: '50%',
+                top: '50%',
+                transform: 'translate(-49.91%, -38.37%)',
+              }}
+            />
+          </div>
 
-          {/* Staggered 3-Line Instrument Sans Headline */}
-          <h1 className="relative z-10 flex flex-col gap-2 sm:gap-3 max-w-4xl">
-            {[
-              { text: 'Precision KiCad', indent: false },
-              { text: 'Footprints & Symbols', indent: true },
-              { text: 'Built for Real Boards.', indent: false },
-            ].map((line, i) => (
-              <span
-                key={line.text}
-                className={`block overflow-hidden pb-1 ${line.indent ? 'sm:pl-20 lg:pl-36' : ''}`}
+          <p className="font-brand text-4xl sm:text-5xl md:text-[54px] font-normal tracking-[-0.02em] leading-none text-on-surface mt-3">
+            S Square Electronics
+          </p>
+
+          <div className="mt-5 flex items-center justify-center gap-2.5 mx-auto" aria-hidden="true">
+            <span className="w-16 h-px bg-outline" />
+            <span className="w-1.5 h-1.5 bg-accent rounded-[1px]" />
+            <span className="w-16 h-px bg-outline" />
+          </div>
+        </motion.div>
+
+        {/* Balanced 12-Column Split with Crisp Enclosed JLCPCB-Style Showcase */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left 6 Columns: Kinetic Typography + Search & Primary CTA */}
+          <div className="lg:col-span-6 flex flex-col justify-center gap-8">
+            <h1 className="flex flex-col gap-1.5 sm:gap-2.5 overflow-x-clip">
+              <motion.span
+                style={prefersReducedMotion ? undefined : { x: driftLine1 }}
+                className="block font-display font-medium text-[36px] leading-[40px] sm:text-[52px] sm:leading-[54px] xl:text-[58px] xl:leading-[60px] tracking-[-0.03em] text-on-surface will-change-transform"
               >
-                <motion.span
-                  initial={prefersReducedMotion ? undefined : { y: '108%' }}
-                  animate={prefersReducedMotion ? undefined : { y: 0 }}
-                  transition={{
-                    duration: 0.65,
-                    delay: i * 0.08,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  className="block font-display font-medium text-[32px] leading-[36px] sm:text-[48px] sm:leading-[52px] tracking-[-0.03em] text-on-surface"
-                >
-                  {line.text}
-                </motion.span>
-              </span>
-            ))}
-          </h1>
+                <WordReveal text="Precision KiCad" delayOffset={0.08} />
+              </motion.span>
+              <motion.span
+                style={prefersReducedMotion ? undefined : { x: driftLine2 }}
+                className="block sm:pl-8 lg:pl-10 font-display font-medium text-[36px] leading-[40px] sm:text-[52px] sm:leading-[54px] xl:text-[58px] xl:leading-[60px] tracking-[-0.03em] text-on-surface will-change-transform"
+              >
+                <WordReveal text="Footprints & Symbols" delayOffset={0.2} />
+              </motion.span>
+              <motion.span
+                style={prefersReducedMotion ? undefined : { x: driftLine3 }}
+                className="block font-display font-medium text-[36px] leading-[40px] sm:text-[52px] sm:leading-[54px] xl:text-[58px] xl:leading-[60px] tracking-[-0.03em] text-on-surface will-change-transform"
+              >
+                <WordReveal text="Built for Real Boards." delayOffset={0.32} />
+              </motion.span>
+            </h1>
 
-          <motion.p
-            initial={prefersReducedMotion ? undefined : { opacity: 0, y: 12 }}
-            animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="font-body text-[15px] leading-[22px] text-on-surface-variant max-w-md mt-8 sm:mt-10 text-pretty"
-          >
-            Production-checked schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.
-          </motion.p>
+            <motion.p
+              initial={prefersReducedMotion ? undefined : { opacity: 0, y: 16 }}
+              animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.44, ease: KINETIC_EASE }}
+              className="font-body text-[15px] leading-[23px] text-on-surface-variant max-w-md text-pretty"
+            >
+              Production-checked schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.
+            </motion.p>
+
+            {/* Search + RollerText Primary CTA */}
+            <motion.form
+              onSubmit={handleSearch}
+              initial={prefersReducedMotion ? undefined : { opacity: 0, y: 16 }}
+              animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.54, ease: KINETIC_EASE }}
+              className="flex flex-col sm:flex-row sm:items-end gap-4 w-full max-w-lg pt-2"
+            >
+              <label className="block flex-1">
+                <span className="sr-only">Search components</span>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search ESP32, CD74HC4067, SOIC..."
+                  className="w-full px-0 py-2.5 bg-transparent border-0 border-b border-outline rounded-none font-body text-[14px] text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-accent focus:ring-0 transition-colors duration-100"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="group shrink-0 inline-flex items-center justify-center px-5 py-2.5 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
+              >
+                <RollerText>Browse library</RollerText>
+              </button>
+            </motion.form>
+          </div>
+
+          {/* Right 6 Columns: Crisp Enclosed JLCPCB-Style Bento Hardware Showcase */}
+          <div className="lg:col-span-6">
+            <div className="relative border border-outline bg-surface-container-low p-3 md:p-4 rounded-[3px]">
+              {/* Crisp Architectural Corner Framing Ticks */}
+              <span aria-hidden="true" className="pointer-events-none absolute -top-px -left-px w-3 h-3 border-t-2 border-l-2 border-on-surface" />
+              <span aria-hidden="true" className="pointer-events-none absolute -top-px -right-px w-3 h-3 border-t-2 border-r-2 border-on-surface" />
+              <span aria-hidden="true" className="pointer-events-none absolute -bottom-px -left-px w-3 h-3 border-b-2 border-l-2 border-on-surface" />
+              <span aria-hidden="true" className="pointer-events-none absolute -bottom-px -right-px w-3 h-3 border-b-2 border-r-2 border-on-surface" />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                <EnclosedShowcaseBay
+                  src="/hero/hero-1.png"
+                  alt="ESP32-C3 Super Mini microcontroller module"
+                  tag="01 / MCU"
+                  label="Dev Modules"
+                  className="sm:col-span-2 min-h-[260px] lg:min-h-[300px]"
+                  parallaxY={bay1Parallax}
+                  floatDuration={6.2}
+                  floatDelay={0}
+                  prefersReducedMotion={prefersReducedMotion}
+                />
+                <EnclosedShowcaseBay
+                  src="/hero/hero-2.png"
+                  alt="SSOP-24 surface mount IC package"
+                  tag="02 / IC"
+                  label="Multi-Package"
+                  className="min-h-[180px] lg:min-h-[205px]"
+                  parallaxY={bay2Parallax}
+                  floatDuration={7.1}
+                  floatDelay={0.6}
+                  prefersReducedMotion={prefersReducedMotion}
+                />
+                <EnclosedShowcaseBay
+                  src="/hero/hero-3.png"
+                  alt="Copper PCB footprint land pattern"
+                  tag="03 / PCB"
+                  label="Verified CAD"
+                  className="min-h-[180px] lg:min-h-[205px]"
+                  parallaxY={bay3Parallax}
+                  floatDuration={6.7}
+                  floatDelay={1.2}
+                  prefersReducedMotion={prefersReducedMotion}
+                />
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Hero Bottom Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pt-12 sm:pt-16">
-          <form onSubmit={handleSearch} className="flex items-end gap-5 w-full max-w-xl">
-            <label className="block flex-1">
-              <span className="sr-only">Search components</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search ESP32, CD74HC4067, SOIC..."
-                className="w-full px-0 py-2.5 bg-transparent border-0 border-b border-outline rounded-none font-body text-[14px] text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-accent focus:ring-0 transition-colors duration-100"
-              />
-            </label>
-
-            <button
-              type="submit"
-              className="shrink-0 inline-flex items-center justify-center px-5 py-2.5 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
-            >
-              Browse library
-            </button>
-          </form>
-
+        {/* Quiet bottom scroll cue (count-free) */}
+        <div className="flex items-center justify-between pt-10 text-[13px] text-on-surface-variant">
+          <span>KiCad 8.0 / 9.0 ready</span>
           <a
             href="#directory"
-            className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 whitespace-nowrap"
+            className="group font-label font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 whitespace-nowrap"
           >
-            Scroll to explore ↓
+            <RollerText>Scroll to explore ↓</RollerText>
           </a>
         </div>
       </section>
 
-      {/* Full-Bleed Scroll-Velocity-Reactive Kinetic Marquee */}
-      <VelocityMarquee prefersReducedMotion={prefersReducedMotion} />
-
+      {/* Main Content — Featured Directory */}
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 sm:px-12">
-        {/* Interactive Featured Directory */}
-        <section id="directory" className="pt-20 pb-24 relative">
-          <div className="flex items-baseline justify-between mb-6">
-            <h2 className="font-label text-[13px] font-medium text-on-surface-variant">
-              Featured directory
-            </h2>
+        <section id="directory" className="py-20 sm:py-24 relative">
+          <div className="flex items-center justify-between mb-6">
+            <ClipMaskReveal>
+              <h2 className="font-label text-[13px] font-medium text-on-surface-variant">
+                Featured directory
+              </h2>
+            </ClipMaskReveal>
             <Link
               href="/components"
-              className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 tabular-nums"
+              className="group inline-flex items-center gap-2 font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100"
             >
-              {totalCount > 0 ? `View all ${totalCount} parts →` : 'View library →'}
+              <svg
+                className="w-[15px] h-[15px] flex-shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="7" height="7" />
+                <rect x="14" y="3" width="7" height="7" />
+                <rect x="3" y="14" width="7" height="7" />
+                <rect x="14" y="14" width="7" height="7" />
+              </svg>
+              <RollerText>Library →</RollerText>
             </Link>
           </div>
 
@@ -341,7 +398,11 @@ export default function HomePageMotion() {
               ))}
             </div>
           ) : featuredParts.length > 0 ? (
-            <div className="border-t border-b border-outline divide-y divide-outline relative">
+            <div
+              onPointerMove={handleDirPointerMove}
+              onPointerLeave={() => setDirPointerVel(0)}
+              className="border-t border-b border-outline divide-y divide-outline relative"
+            >
               {featuredParts.map((comp, idx) => {
                 const isActive = idx === activeDirIdx;
                 const previewImg =
@@ -359,7 +420,7 @@ export default function HomePageMotion() {
                   >
                     <motion.div
                       animate={prefersReducedMotion ? undefined : { x: isActive ? 24 : 0 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
                       className="flex items-baseline gap-6 sm:gap-8 min-w-0"
                     >
                       <span
@@ -378,16 +439,20 @@ export default function HomePageMotion() {
                       {formatPkgMeta(comp)}
                     </span>
 
-                    {/* Floating -2deg Warm Stone Preview Card */}
+                    {/* Floating -2deg Warm Stone Preview Card with Subtle Velocity Tilt */}
                     <AnimatePresence>
                       {isActive && previewImg && (
                         <motion.div
                           key={`preview-${comp.id}`}
-                          initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.94, rotate: -2 }}
-                          animate={prefersReducedMotion ? undefined : { opacity: 1, scale: 1, rotate: -2 }}
+                          initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.92, rotate: -2 }}
+                          animate={
+                            prefersReducedMotion
+                              ? undefined
+                              : { opacity: 1, scale: 1, rotate: -2 + dirPointerVel }
+                          }
                           exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.94 }}
-                          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                          className="hidden lg:block absolute right-64 -top-12 z-20 w-48 h-48 bg-surface-container rounded-sm p-4 pointer-events-none"
+                          transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                          className="hidden lg:block absolute right-64 -top-12 z-20 w-48 h-48 bg-surface-container border border-outline rounded-sm p-4 pointer-events-none"
                         >
                           <img
                             src={previewImg}
@@ -408,94 +473,12 @@ export default function HomePageMotion() {
               </p>
               <Link
                 href="/request/component"
-                className="font-label text-[13px] font-medium text-on-surface hover:text-accent transition-colors duration-100"
+                className="group font-label text-[13px] font-medium text-on-surface hover:text-accent transition-colors duration-100"
               >
-                Request a component →
+                <RollerText>Request a component →</RollerText>
               </Link>
             </div>
           )}
-        </section>
-
-        {/* Recent Additions 3-Column Gallery */}
-        <section className="pt-4 pb-24">
-          <div className="flex items-baseline justify-between mb-8">
-            <h2 className="font-headline text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface">
-              Recent additions
-            </h2>
-            <Link
-              href="/components"
-              className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 tabular-nums"
-            >
-              {totalCount > 0 ? `View all ${totalCount} parts →` : 'View library →'}
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className="space-y-3">
-                  <div className="aspect-square w-full bg-surface-container rounded-sm" />
-                  <div className="h-4 w-36 bg-surface-container rounded-sm" />
-                </div>
-              ))}
-            </div>
-          ) : recentAdditions.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-              {recentAdditions.map((comp) => {
-                const img =
-                  comp.component_image_url || comp.symbol_preview_url || comp.footprint_preview_url;
-                return (
-                  <Link key={comp.id} href={`/components/${comp.id}`} className="group block">
-                    <div className="aspect-square w-full bg-surface-container rounded-sm overflow-hidden mb-3 flex items-center justify-center p-10">
-                      {img ? (
-                        <img
-                          src={img}
-                          alt={comp.name}
-                          className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <span className="text-[12px] text-on-surface-variant">No preview</span>
-                      )}
-                    </div>
-                    <h3 className="font-title text-[15px] font-medium leading-[20px] tracking-[-0.01em] text-on-surface group-hover:text-accent transition-colors duration-100">
-                      {comp.mpn || comp.name}
-                    </h3>
-                    <p className="font-label text-[12px] leading-[16px] text-on-surface-variant mt-0.5 tabular-nums">
-                      {formatPkgMeta(comp)}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="py-12 border-t border-b border-outline text-[14px] text-on-surface-variant">
-              Components will appear here once published from the catalog.
-            </div>
-          )}
-        </section>
-
-        {/* Archival Category Index List */}
-        <section className="pb-24">
-          <h2 className="font-label text-[13px] font-medium text-on-surface-variant mb-4">
-            Category index
-          </h2>
-          <div className="border-t border-b border-outline divide-y divide-outline">
-            {categorySummary.map((cat) => (
-              <Link
-                key={cat.name}
-                href={`/components?category=${encodeURIComponent(cat.name)}`}
-                className="flex items-center justify-between py-5 group"
-              >
-                <span className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface group-hover:text-accent transition-colors duration-100">
-                  {cat.displayLabel}
-                </span>
-                <span className="flex items-center gap-6 font-label text-[13px] font-medium text-on-surface-variant tabular-nums">
-                  <span>{String(cat.count).padStart(2, '0')}</span>
-                  <span className="group-hover:text-on-surface transition-colors duration-100">→</span>
-                </span>
-              </Link>
-            ))}
-          </div>
         </section>
       </main>
     </div>

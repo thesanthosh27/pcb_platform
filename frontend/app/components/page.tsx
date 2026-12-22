@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
+import { ClipMaskReveal, KINETIC_EASE, RevealItem, RollerText } from '@/components/KineticMotion';
 import { supabase } from '@/lib/supabase';
 import {
   COMPONENT_CATEGORIES,
@@ -266,9 +267,11 @@ function CatalogContent() {
       {/* Open Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-10">
         <div className="flex items-baseline gap-4">
-          <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface">
-            Library
-          </h1>
+          <ClipMaskReveal immediate>
+            <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface">
+              Library
+            </h1>
+          </ClipMaskReveal>
           {!loading && (
             <span className="font-label text-[13px] font-medium text-on-surface-variant tabular-nums">
               {components.length} {components.length === 1 ? 'component' : 'components'}
@@ -466,7 +469,7 @@ function CatalogContent() {
       ) : viewMode === 'grid' ? (
         /* Spacious 4-Column Unbordered Warm Stone Product Grid */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12 pt-10">
-          {components.map((comp) => {
+          {components.map((comp, idx) => {
             const meta = getComponentMeta(comp);
             const displayImage = comp.component_image_url || comp.symbol_preview_url || comp.footprint_preview_url;
             const isCompared = compareIds.some((id) => String(id) === String(comp.id));
@@ -484,16 +487,21 @@ function CatalogContent() {
             ].filter(Boolean).join(' · ');
 
             return (
-              <article key={comp.id} className="flex flex-col group">
+              <RevealItem key={comp.id} delay={(idx % 4) * 0.05}>
+              <article className="flex flex-col group">
                 <Link
                   href={`/components/${comp.id}`}
-                  className="aspect-square w-full bg-surface-container rounded-sm overflow-hidden p-8 mb-3 flex items-center justify-center"
+                  className="aspect-square w-full bg-surface-container rounded-sm overflow-hidden p-8 mb-3 flex items-center justify-center transition-colors duration-200 group-hover:bg-[#ECEBE6]"
                 >
                   {displayImage ? (
-                    <img
+                    <motion.img
                       src={displayImage}
                       alt={comp.name}
-                      className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                      initial={{ scale: 1.07 }}
+                      whileInView={{ scale: 1 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{ duration: 0.7, ease: KINETIC_EASE }}
+                      className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-[1.05]"
                     />
                   ) : (
                     <span className="text-[12px] text-on-surface-variant">No preview</span>
@@ -521,10 +529,11 @@ function CatalogContent() {
                       isCompared ? 'text-accent hover:text-on-surface' : 'text-on-surface-variant hover:text-on-surface'
                     }`}
                   >
-                    {isCompared ? 'Selected' : 'Compare'}
+                    <RollerText>{isCompared ? 'Selected' : 'Compare'}</RollerText>
                   </button>
                 </div>
               </article>
+              </RevealItem>
             );
           })}
         </div>

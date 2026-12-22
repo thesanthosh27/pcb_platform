@@ -1,7 +1,7 @@
 import './globals.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Instrument_Sans } from 'next/font/google';
+import { Instrument_Sans, Instrument_Serif } from 'next/font/google';
 import Navbar from '@/components/Navbar';
 import CustomCursor from '@/components/CustomCursor';
 import AIAssistantWidget from '@/components/AIAssistantWidget';
@@ -12,11 +12,19 @@ const instrumentSans = Instrument_Sans({
   display: 'swap',
 });
 
+const instrumentSerif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: '400',
+  variable: '--font-brand',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
   title: 'S Square Electronics — Verified KiCad Component Library',
   description: 'Precision KiCad schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.',
   icons: {
     icon: '/logo.png',
+    apple: '/logo.png',
   },
 };
 
@@ -26,7 +34,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={instrumentSans.variable}>
+    <html lang="en" className={`${instrumentSans.variable} ${instrumentSerif.variable}`}>
       <body className="bg-surface text-on-surface font-body antialiased min-h-screen flex flex-col overflow-x-hidden selection:bg-primary selection:text-on-primary">
         <CustomCursor />
         <Navbar />
@@ -35,7 +43,7 @@ export default function RootLayout({
           {children}
         </div>
 
-        {/* Minimal Editorial Footer matching Stitch 1:1 */}
+        {/* Minimal Editorial Footer matching Stitch 1:1 with restored logo */}
         <footer className="w-full border-t border-outline bg-surface">
           <div className="max-w-[1440px] mx-auto px-6 sm:px-12 pt-12 pb-20 sm:pb-16">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-8 pb-10">
@@ -64,7 +72,16 @@ export default function RootLayout({
                 </Link>
               </div>
               <div className="sm:col-span-4 flex flex-col gap-2.5">
-                <span className="font-label text-[13px] font-medium text-on-surface">S Square Electronics</span>
+                <Link href="/" className="inline-flex items-center gap-2.5 w-fit">
+                  <img
+                    src="/logo.png"
+                    alt="S Square Electronics logo"
+                    className="h-7 w-auto object-contain flex-shrink-0"
+                  />
+                  <span className="font-label text-[13px] font-medium text-on-surface">
+                    S Square Electronics
+                  </span>
+                </Link>
                 <p className="font-body text-[14px] leading-[20px] text-on-surface-variant max-w-xs">
                   Precision KiCad symbols, IPC-7351 footprints, and 3D STEP models.
                 </p>

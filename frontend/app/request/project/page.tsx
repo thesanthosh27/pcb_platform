@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
+import { ClipMaskReveal, RollerText } from '@/components/KineticMotion';
 
 function sanitizeFileName(originalName: string): string {
   const lastDot = originalName.lastIndexOf('.');
@@ -207,9 +208,11 @@ export default function RequestProjectPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
         {/* Left 4 Columns */}
         <div className="lg:col-span-4 flex flex-col gap-6">
-          <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface text-balance">
-            Request a component or PCB
-          </h1>
+          <ClipMaskReveal immediate>
+            <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface text-balance">
+              Request a component or PCB
+            </h1>
+          </ClipMaskReveal>
 
           <div role="tablist" aria-label="Request type" className="flex items-center gap-6 border-b border-outline">
             <Link
@@ -426,9 +429,9 @@ export default function RequestProjectPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center justify-center px-6 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-50"
+                className="group inline-flex items-center justify-center px-6 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-50"
               >
-                {loading ? 'Submitting...' : 'Submit project request'}
+                <RollerText>{loading ? 'Submitting...' : 'Submit project request'}</RollerText>
               </button>
             </div>
           </form>
