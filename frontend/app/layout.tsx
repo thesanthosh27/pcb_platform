@@ -1,7 +1,7 @@
 import './globals.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Instrument_Sans, Instrument_Serif } from 'next/font/google';
+import { Instrument_Sans } from 'next/font/google';
 import Navbar from '@/components/Navbar';
 import CustomCursor from '@/components/CustomCursor';
 import AIAssistantWidget from '@/components/AIAssistantWidget';
@@ -9,13 +9,6 @@ import AIAssistantWidget from '@/components/AIAssistantWidget';
 const instrumentSans = Instrument_Sans({
   subsets: ['latin'],
   variable: '--font-instrument-sans',
-  display: 'swap',
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  variable: '--font-brand',
   display: 'swap',
 });
 
@@ -34,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${instrumentSans.variable} ${instrumentSerif.variable}`}>
+    <html lang="en" className={instrumentSans.variable}>
       <body className="bg-surface text-on-surface font-body antialiased min-h-screen flex flex-col overflow-x-hidden selection:bg-primary selection:text-on-primary">
         <CustomCursor />
         <Navbar />

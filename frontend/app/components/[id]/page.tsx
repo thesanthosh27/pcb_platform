@@ -406,6 +406,7 @@ export default function ComponentDetails() {
                 ? activeFootprintFileUrl
                 : null
             }
+            symbolFileUrl={activeSymbolFileUrl}
             partHint={compMpn || comp.name}
             alt={`${comp.name} ${inspectorTab}`}
             emptyLabel={`No ${inspectorTab} preview`}

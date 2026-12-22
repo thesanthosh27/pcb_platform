@@ -102,7 +102,7 @@ function EnclosedShowcaseBay({
             repeat: Infinity,
             ease: 'easeInOut',
           }}
-          className="w-full h-full max-h-[250px] object-contain transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+          className="w-full h-full max-h-[250px] object-contain mix-blend-multiply transition-transform duration-500 ease-out group-hover:scale-[1.04]"
         />
       </motion.div>
     </motion.div>
@@ -202,7 +202,7 @@ export default function HomePageMotion() {
         ref={heroRef}
         className="w-full max-w-[1440px] mx-auto px-6 sm:px-12 pt-10 sm:pt-14 pb-16 sm:pb-20 border-b border-outline flex flex-col justify-between overflow-x-clip"
       >
-        {/* Truly Centered Large Emblem + Instrument Serif Stacked Brand Lockup */}
+        {/* Truly Centered Large Emblem + Instrument Sans Stacked Brand Lockup */}
         <motion.div
           initial={prefersReducedMotion ? undefined : { opacity: 0, y: 14 }}
           animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
@@ -225,7 +225,7 @@ export default function HomePageMotion() {
             />
           </div>
 
-          <p className="font-brand text-4xl sm:text-5xl md:text-[54px] font-normal tracking-[-0.02em] leading-none text-on-surface mt-3">
+          <p className="font-display font-medium text-3xl sm:text-4xl md:text-[46px] tracking-[-0.03em] leading-none text-on-surface mt-3">
             S Square Electronics
           </p>
 

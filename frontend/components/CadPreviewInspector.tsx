@@ -1,11 +1,12 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import KiCadVectorRenderer from '@/components/KiCadVectorRenderer';
+import KiCadVectorRenderer, { extractPinNameMap, fetchKiCadText } from '@/components/KiCadVectorRenderer';
 
 interface CadPreviewInspectorProps {
   imageUrl?: string | null;
   vectorFileUrl?: string | null;
+  symbolFileUrl?: string | null;
   partHint?: string;
   alt: string;
   emptyLabel: string;
@@ -21,6 +22,7 @@ const ZOOM_STEP = 0.5;
 export default function CadPreviewInspector({
   imageUrl,
   vectorFileUrl,
+  symbolFileUrl,
   partHint,
   alt,
   emptyLabel,
@@ -34,10 +36,32 @@ export default function CadPreviewInspector({
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, originX: 0, originY: 0 });
   const [showGrid, setShowGrid] = useState(false);
-  const [showLabels, setShowLabels] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
   const [canvasTheme, setCanvasTheme] = useState<'light' | 'dark'>(defaultTheme);
   const [vectorFailed, setVectorFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [pinNameMap, setPinNameMap] = useState<Record<string, string>>({});
+
+  // Build pin-number -> pin-name lookup map from the active .kicad_sym for footprint labels
+  useEffect(() => {
+    let cancelled = false;
+    if (variant !== 'footprint' || !symbolFileUrl) {
+      setPinNameMap({});
+      return;
+    }
+    fetchKiCadText(symbolFileUrl)
+      .then((raw) => {
+        if (!cancelled) {
+          setPinNameMap(extractPinNameMap(raw, partHint));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPinNameMap({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [variant, symbolFileUrl, partHint]);
 
   const canUseVector =
     (variant === 'symbol' || variant === 'footprint') &&
@@ -292,6 +316,7 @@ export default function CadPreviewInspector({
                   partHint={partHint}
                   isDark={isDark}
                   showLabels={showLabels}
+                  pinNameMap={variant === 'footprint' ? pinNameMap : undefined}
                   onError={handleVectorError}
                 />
               ) : imageUrl ? (

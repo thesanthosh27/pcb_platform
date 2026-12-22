@@ -21,7 +21,7 @@ function tokenizeSExpr(input: string): string[] {
     }
     if (ch === '"') {
       let str = '';
-      i++; // skip opening quote
+      i++;
       while (i < n && input[i] !== '"') {
         if (input[i] === '\\' && i + 1 < n) {
           str += input[i + 1];
@@ -31,7 +31,7 @@ function tokenizeSExpr(input: string): string[] {
           i++;
         }
       }
-      i++; // skip closing quote
+      i++;
       tokens.push(str);
       continue;
     }
@@ -173,6 +173,78 @@ function getStrokeWidth(node: SExpr[], fallback: number): number {
   return val > 0 ? val : fallback;
 }
 
+/**
+ * Shared fetcher for KiCad S-expression files with automatic CORS fallback proxy.
+ */
+export async function fetchKiCadText(fileUrl: string): Promise<string> {
+  try {
+    const direct = await fetch(fileUrl);
+    if (direct.ok) {
+      const txt = await direct.text();
+      if (txt && txt.trim().length > 10) return txt;
+    }
+  } catch {
+    // Fall through to same-origin proxy
+  }
+
+  const proxied = await fetch(`/api/kicad-preview?url=${encodeURIComponent(fileUrl)}`);
+  if (!proxied.ok) throw new Error(`Proxy HTTP ${proxied.status}`);
+  const txt = await proxied.text();
+  if (!txt || txt.trim().length < 10) throw new Error('Empty KiCad file');
+  return txt;
+}
+
+function chooseSymbolNode(rawText: string, partHint?: string): SExpr[] | null {
+  const ast = parseSExpr(rawText);
+  const lib = ast.find(
+    (n): n is SExpr[] => Array.isArray(n) && (n[0] === 'kicad_symbol_lib' || n[0] === 'symbol')
+  );
+  if (!lib) return null;
+
+  const topSymbols = lib[0] === 'symbol' ? [lib] : findChildren(lib, 'symbol');
+  if (topSymbols.length === 0) return null;
+
+  let chosen = topSymbols[0];
+  if (partHint && topSymbols.length > 1) {
+    const hint = partHint.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const matched = topSymbols.find((s) =>
+      str(s[1]).toLowerCase().replace(/[^a-z0-9]/g, '').includes(hint)
+    );
+    if (matched) chosen = matched;
+  }
+  return chosen;
+}
+
+/**
+ * Extracts a pin-number -> pin-name map (e.g., { "1": "3V3", "2": "EN" }) from a .kicad_sym file.
+ * Skips empty or "~" placeholder names cleanly.
+ */
+export function extractPinNameMap(rawSymText: string, partHint?: string): Record<string, string> {
+  const map: Record<string, string> = {};
+  try {
+    const chosen = chooseSymbolNode(rawSymText, partHint);
+    if (!chosen) return map;
+
+    const containers: SExpr[][] = [chosen];
+    for (const sub of findChildren(chosen, 'symbol')) {
+      containers.push(sub);
+    }
+
+    for (const c of containers) {
+      for (const pin of findChildren(c, 'pin')) {
+        const numberStr = str(findChild(pin, 'number')?.[1]).trim();
+        const nameStr = str(findChild(pin, 'name')?.[1]).trim();
+        if (numberStr && nameStr && nameStr !== '~') {
+          map[numberStr] = nameStr;
+        }
+      }
+    }
+  } catch {
+    return {};
+  }
+  return map;
+}
+
 // ==========================================
 // SYMBOL (.kicad_sym) VECTOR MODEL
 // ==========================================
@@ -189,7 +261,6 @@ interface SymElement {
   pts?: string;
   filled?: boolean;
   strokeWidth?: number;
-  // pin metadata
   pinName?: string;
   pinNumber?: string;
   angle?: number;
@@ -202,30 +273,32 @@ interface ParsedVector {
   fpShapes?: FpShape[];
   fpPads?: FpPad[];
   unitWidth: number;
+  padCenterX?: number;
+  padCenterY?: number;
+  pinPitchEstimate?: number;
+}
+
+function estimateMinPitch(coords: Array<[number, number]>): number {
+  if (coords.length < 2) return 2.54;
+  let minD = Infinity;
+  for (let i = 0; i < coords.length; i++) {
+    for (let j = i + 1; j < coords.length; j++) {
+      const dx = Math.abs(coords[i][0] - coords[j][0]);
+      const dy = Math.abs(coords[i][1] - coords[j][1]);
+      if (dx < 0.05 && dy > 0.2 && dy < minD) minD = dy;
+      if (dy < 0.05 && dx > 0.2 && dx < minD) minD = dx;
+    }
+  }
+  return Number.isFinite(minD) ? minD : 2.54;
 }
 
 function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null {
-  const ast = parseSExpr(rawText);
-  const lib = ast.find((n): n is SExpr[] => Array.isArray(n) && (n[0] === 'kicad_symbol_lib' || n[0] === 'symbol'));
-  if (!lib) return null;
+  const chosen = chooseSymbolNode(rawText, partHint);
+  if (!chosen) return null;
 
-  const topSymbols = lib[0] === 'symbol' ? [lib] : findChildren(lib, 'symbol');
-  if (topSymbols.length === 0) return null;
-
-  let chosen = topSymbols[0];
-  if (partHint && topSymbols.length > 1) {
-    const hint = partHint.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const matched = topSymbols.find((s) =>
-      str(s[1]).toLowerCase().replace(/[^a-z0-9]/g, '').includes(hint)
-    );
-    if (matched) chosen = matched;
-  }
-
-  // Collect graphic/pin nodes from the symbol itself and all its sub-symbols (preferring unit 0 & 1)
   const containers: SExpr[][] = [chosen];
   for (const sub of findChildren(chosen, 'symbol')) {
     const subName = str(sub[1]);
-    // Skip alternate unit > 1 if multiple units exist so multi-unit symbols stay clean
     const unitMatch = subName.match(/_(\d+)_(\d+)$/);
     if (unitMatch && Number(unitMatch[1]) > 1) continue;
     containers.push(sub);
@@ -233,6 +306,7 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
 
   const bbox = createBBox();
   const elements: SymElement[] = [];
+  const pinCoords: Array<[number, number]> = [];
   const defaultStroke = 0.254;
 
   for (const c of containers) {
@@ -246,7 +320,6 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
       const y2 = -num(end[2]);
       const fillNode = findChild(rect, 'fill');
       const fillType = str(findChild(fillNode || [], 'type')?.[1], 'none');
-      const sw = getStrokeWidth(rect, defaultStroke);
       elements.push({
         kind: 'rect',
         x1: Math.min(x1, x2),
@@ -254,7 +327,7 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
         x2: Math.max(x1, x2),
         y2: Math.max(y1, y2),
         filled: fillType === 'background' || fillType === 'outline',
-        strokeWidth: sw,
+        strokeWidth: getStrokeWidth(rect, defaultStroke),
       });
       expandBBox(bbox, x1, y1);
       expandBBox(bbox, x2, y2);
@@ -328,14 +401,14 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
       if (!at) continue;
       const x1 = num(at[1]);
       const y1 = num(at[2]);
-      const angleDeg = num(at[3], 0);
+      const angleDeg = ((num(at[3], 0) % 360) + 360) % 360;
       const length = num(lenNode?.[1], 2.54);
       const rad = (angleDeg * Math.PI) / 180;
       const x2 = x1 + length * Math.cos(rad);
       const y2 = y1 + length * Math.sin(rad);
 
-      const nameNode = findChild(pin, 'name');
-      const numberNode = findChild(pin, 'number');
+      const rawName = str(findChild(pin, 'name')?.[1]).trim();
+      const rawNumber = str(findChild(pin, 'number')?.[1]).trim();
 
       elements.push({
         kind: 'pin',
@@ -345,10 +418,11 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
         y2: -y2,
         angle: angleDeg,
         length,
-        pinName: str(nameNode?.[1]),
-        pinNumber: str(numberNode?.[1]),
+        pinName: rawName === '~' ? '' : rawName,
+        pinNumber: rawNumber,
         strokeWidth: 0.2,
       });
+      pinCoords.push([x1, -y1]);
       expandBBox(bbox, x1, -y1);
       expandBBox(bbox, x2, -y2);
     }
@@ -358,12 +432,15 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
 
   const w = Math.max(bbox.maxX - bbox.minX, 4);
   const h = Math.max(bbox.maxY - bbox.minY, 4);
-  const pad = Math.max(w, h) * 0.14;
+  // Generous padding so pin names/numbers around vertical or horizontal edges never clip
+  const padX = Math.max(w * 0.22, 4.5);
+  const padY = Math.max(h * 0.16, 4.5);
 
   return {
-    viewBox: `${bbox.minX - pad} ${bbox.minY - pad} ${w + pad * 2} ${h + pad * 2}`,
+    viewBox: `${bbox.minX - padX} ${bbox.minY - padY} ${w + padX * 2} ${h + padY * 2}`,
     symElements: elements,
     unitWidth: Math.max(w, h),
+    pinPitchEstimate: estimateMinPitch(pinCoords),
   };
 }
 
@@ -409,7 +486,7 @@ function classifyLayer(layerName: string): FpShape['layer'] {
   return 'other';
 }
 
-function parseFootprint(rawText: string): ParsedVector | null {
+function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedVector | null {
   const ast = parseSExpr(rawText);
   const fp = ast.find((n): n is SExpr[] => Array.isArray(n) && (n[0] === 'footprint' || n[0] === 'module'));
   if (!fp) return null;
@@ -528,10 +605,13 @@ function parseFootprint(rawText: string): ParsedVector | null {
     });
   }
 
+  let sumX = 0;
+  let sumY = 0;
+  const padCoords: Array<[number, number]> = [];
   for (const pad of findChildren(fp, 'pad')) {
     const number = str(pad[1]);
-    const type = (str(pad[2], 'smd') as FpPad['type']);
-    const shape = (str(pad[3], 'rect') as FpPad['shape']);
+    const type = str(pad[2], 'smd') as FpPad['type'];
+    const shape = str(pad[3], 'rect') as FpPad['shape'];
     const at = findChild(pad, 'at');
     const size = findChild(pad, 'size');
     if (!at || !size) continue;
@@ -559,6 +639,9 @@ function parseFootprint(rawText: string): ParsedVector | null {
     }
 
     pads.push({ number, type, shape, x, y, angle, w, h, rratio, drillW, drillH, drillOval });
+    sumX += x;
+    sumY += y;
+    padCoords.push([x, y]);
     const halfMax = Math.max(w, h) * 0.55;
     expandBBox(bbox, x - halfMax, y - halfMax);
     expandBBox(bbox, x + halfMax, y + halfMax);
@@ -569,13 +652,18 @@ function parseFootprint(rawText: string): ParsedVector | null {
 
   const w = Math.max(bbox.maxX - bbox.minX, 2);
   const h = Math.max(bbox.maxY - bbox.minY, 2);
-  const padSpace = Math.max(w, h) * 0.14;
+  const maxDim = Math.max(w, h);
+  const padX = expandForOuterLabels ? Math.max(w * 0.34, maxDim * 0.24) : maxDim * 0.14;
+  const padY = expandForOuterLabels ? Math.max(h * 0.24, maxDim * 0.18) : maxDim * 0.14;
 
   return {
-    viewBox: `${bbox.minX - padSpace} ${bbox.minY - padSpace} ${w + padSpace * 2} ${h + padSpace * 2}`,
+    viewBox: `${bbox.minX - padX} ${bbox.minY - padY} ${w + padX * 2} ${h + padY * 2}`,
     fpShapes: shapes,
     fpPads: pads,
-    unitWidth: Math.max(w, h),
+    unitWidth: maxDim,
+    padCenterX: pads.length > 0 ? sumX / pads.length : (bbox.minX + bbox.maxX) / 2,
+    padCenterY: pads.length > 0 ? sumY / pads.length : (bbox.minY + bbox.maxY) / 2,
+    pinPitchEstimate: estimateMinPitch(padCoords),
   };
 }
 
@@ -585,6 +673,7 @@ interface KiCadVectorRendererProps {
   partHint?: string;
   isDark: boolean;
   showLabels: boolean;
+  pinNameMap?: Record<string, string>;
   onError: () => void;
 }
 
@@ -594,6 +683,7 @@ export default function KiCadVectorRenderer({
   partHint,
   isDark,
   showLabels,
+  pinNameMap,
   onError,
 }: KiCadVectorRendererProps) {
   const [rawText, setRawText] = useState<string | null>(null);
@@ -606,30 +696,8 @@ export default function KiCadVectorRenderer({
       setLoading(true);
       setRawText(null);
       try {
-        // Attempt direct fetch first; fall back to same-origin proxy on CORS/network error
-        let text: string | null = null;
-        try {
-          const direct = await fetch(fileUrl);
-          if (direct.ok) {
-            text = await direct.text();
-          }
-        } catch {
-          text = null;
-        }
-
-        if (!text) {
-          const proxied = await fetch(`/api/kicad-preview?url=${encodeURIComponent(fileUrl)}`);
-          if (!proxied.ok) throw new Error(`Proxy HTTP ${proxied.status}`);
-          text = await proxied.text();
-        }
-
-        if (!cancelled) {
-          if (!text || text.trim().length < 10) {
-            onError();
-          } else {
-            setRawText(text);
-          }
-        }
+        const text = await fetchKiCadText(fileUrl);
+        if (!cancelled) setRawText(text);
       } catch {
         if (!cancelled) onError();
       } finally {
@@ -643,14 +711,18 @@ export default function KiCadVectorRenderer({
     };
   }, [fileUrl, onError]);
 
+  const hasPinNames = Boolean(pinNameMap && Object.keys(pinNameMap).length > 0);
+
   const parsed = useMemo(() => {
     if (!rawText) return null;
     try {
-      return mode === 'symbol' ? parseSymbolLib(rawText, partHint) : parseFootprint(rawText);
+      return mode === 'symbol'
+        ? parseSymbolLib(rawText, partHint)
+        : parseFootprint(rawText, showLabels && hasPinNames);
     } catch {
       return null;
     }
-  }, [rawText, mode, partHint]);
+  }, [rawText, mode, partHint, showLabels, hasPinNames]);
 
   useEffect(() => {
     if (!loading && rawText && !parsed) {
@@ -668,22 +740,26 @@ export default function KiCadVectorRenderer({
 
   if (!parsed) return null;
 
-  // Symbol Mode Colors (SnapEDA-inspired clean archival look)
+  // Symbol Mode Colors
   const symStroke = isDark ? '#F3F2EE' : '#141413';
   const symFill = isDark ? '#1F1F1D' : '#F3F2EE';
-  const symPinDot = '#C84628';
-  const symLabelColor = isDark ? '#D5D4CE' : '#141413';
+  const symPinNumColor = '#C84628';
+  const symPinNameColor = isDark ? '#F3F2EE' : '#141413';
 
-  // Footprint Mode Colors (Deep matte PCB dark by default, light archival optional)
+  // Footprint Mode Colors
   const fpSilk = isDark ? '#F3F2EE' : '#141413';
   const fpCourtyard = isDark ? 'rgba(243,242,238,0.22)' : 'rgba(20,20,19,0.24)';
   const fpFab = isDark ? 'rgba(243,242,238,0.14)' : 'rgba(20,20,19,0.14)';
   const fpSmdPad = isDark ? '#D95338' : '#C84628';
   const fpThtRing = isDark ? '#C9B38C' : '#8A7348';
   const fpHole = isDark ? '#141413' : '#FAF9F7';
+  const fpOuterLabel = isDark ? '#F3F2EE' : '#141413';
 
   const baseStroke = Math.max(parsed.unitWidth * 0.0055, 0.08);
-  const labelFontSize = Math.max(parsed.unitWidth * 0.024, 0.45);
+  const pitch = parsed.pinPitchEstimate || 2.54;
+  // Upright legible sizing proportional to pin pitch so adjacent rows never collide
+  const symLabelSize = Math.min(Math.max(pitch * 0.44, 0.85), parsed.unitWidth * 0.042);
+  const fpNameSize = Math.min(Math.max(pitch * 0.42, 0.42), parsed.unitWidth * 0.036);
 
   return (
     <svg
@@ -753,8 +829,44 @@ export default function KiCadVectorRenderer({
             const y1 = el.y1 || 0;
             const x2 = el.x2 || 0;
             const y2 = el.y2 || 0;
-            const isLeft = el.angle === 0;
-            const isRight = el.angle === 180;
+            const ang = el.angle ?? 0;
+
+            const isRightward = ang >= 315 || ang < 45;   // tip on left -> body on right
+            const isLeftward = ang >= 135 && ang < 225;   // tip on right -> body on left
+            const isUpward = ang >= 45 && ang < 135;      // tip on bottom -> body on top (SVG Y-down: y2 < y1)
+            const isDownward = ang >= 225 && ang < 315;   // tip on top -> body on bottom (SVG Y-down: y2 > y1)
+
+            const midX = (x1 + x2) / 2;
+            const midY = (y1 + y2) / 2;
+
+            // Upright pin name anchor placed neatly inside body end
+            const nameOffset = symLabelSize * 0.45;
+            let nameX = x2;
+            let nameY = y2;
+            let nameAnchor: 'start' | 'end' | 'middle' = 'middle';
+            if (isRightward) {
+              nameX = x2 + nameOffset;
+              nameY = y2 + symLabelSize * 0.34;
+              nameAnchor = 'start';
+            } else if (isLeftward) {
+              nameX = x2 - nameOffset;
+              nameY = y2 + symLabelSize * 0.34;
+              nameAnchor = 'end';
+            } else if (isUpward) {
+              nameX = x2;
+              nameY = y2 - nameOffset;
+              nameAnchor = 'middle';
+            } else if (isDownward) {
+              nameX = x2;
+              nameY = y2 + symLabelSize * 1.1;
+              nameAnchor = 'middle';
+            }
+
+            // Pin number placed cleanly along the pin lead outside body
+            const numX = isUpward || isDownward ? midX - symLabelSize * 0.38 : midX;
+            const numY = isUpward || isDownward ? midY + symLabelSize * 0.28 : midY - symLabelSize * 0.26;
+            const numAnchor: 'end' | 'middle' = isUpward || isDownward ? 'end' : 'middle';
+
             return (
               <g key={idx}>
                 <line
@@ -766,26 +878,30 @@ export default function KiCadVectorRenderer({
                   strokeWidth={sw}
                   strokeLinecap="round"
                 />
-                <circle cx={x1} cy={y1} r={sw * 1.45} fill={symPinDot} />
+                <circle cx={x1} cy={y1} r={sw * 1.45} fill={symPinNumColor} />
+
                 {showLabels && el.pinNumber && (
                   <text
-                    x={(x1 + x2) / 2}
-                    y={(y1 + y2) / 2 - sw * 2.2}
-                    textAnchor="middle"
-                    fill={symPinDot}
-                    fontSize={labelFontSize * 0.85}
+                    x={numX}
+                    y={numY}
+                    textAnchor={numAnchor}
+                    fill={symPinNumColor}
+                    fontSize={symLabelSize * 0.78}
+                    fontWeight="500"
                     fontFamily="Instrument Sans, sans-serif"
                   >
                     {el.pinNumber}
                   </text>
                 )}
-                {showLabels && el.pinName && el.pinName !== '~' && (
+
+                {showLabels && el.pinName && (
                   <text
-                    x={isLeft ? x2 + labelFontSize * 0.5 : isRight ? x2 - labelFontSize * 0.5 : x2}
-                    y={y2 + labelFontSize * 0.3}
-                    textAnchor={isLeft ? 'start' : isRight ? 'end' : 'middle'}
-                    fill={symLabelColor}
-                    fontSize={labelFontSize * 0.9}
+                    x={nameX}
+                    y={nameY}
+                    textAnchor={nameAnchor}
+                    fill={symPinNameColor}
+                    fontSize={symLabelSize * 0.92}
+                    fontWeight="500"
                     fontFamily="Instrument Sans, sans-serif"
                   >
                     {el.pinName}
@@ -807,76 +923,24 @@ export default function KiCadVectorRenderer({
               const sw = Math.max(s.strokeWidth * 0.8, baseStroke * 0.45);
               const dash = s.layer === 'courtyard' ? `${sw * 4} ${sw * 3}` : undefined;
               if (s.kind === 'line') {
-                return (
-                  <line
-                    key={`cf-${idx}`}
-                    x1={s.x1}
-                    y1={s.y1}
-                    x2={s.x2}
-                    y2={s.y2}
-                    stroke={stroke}
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                  />
-                );
+                return <line key={`cf-${idx}`} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
               }
               if (s.kind === 'rect') {
-                return (
-                  <rect
-                    key={`cf-${idx}`}
-                    x={s.x1}
-                    y={s.y1}
-                    width={(s.x2 || 0) - (s.x1 || 0)}
-                    height={(s.y2 || 0) - (s.y1 || 0)}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                  />
-                );
+                return <rect key={`cf-${idx}`} x={s.x1} y={s.y1} width={(s.x2 || 0) - (s.x1 || 0)} height={(s.y2 || 0) - (s.y1 || 0)} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
               }
               if (s.kind === 'circle') {
-                return (
-                  <circle
-                    key={`cf-${idx}`}
-                    cx={s.cx}
-                    cy={s.cy}
-                    r={s.r}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                  />
-                );
+                return <circle key={`cf-${idx}`} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
               }
               if (s.kind === 'arc') {
-                return (
-                  <path
-                    key={`cf-${idx}`}
-                    d={s.d}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                  />
-                );
+                return <path key={`cf-${idx}`} d={s.d} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
               }
               if (s.kind === 'poly') {
-                return (
-                  <polygon
-                    key={`cf-${idx}`}
-                    points={s.pts}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                  />
-                );
+                return <polygon key={`cf-${idx}`} points={s.pts} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
               }
               return null;
             })}
 
-          {/* Layer 2: Copper Pads (SMD & THT) */}
+          {/* Layer 2: Copper Pads (SMD & THT) + adaptive pad number & mapped pin name */}
           {parsed.fpPads?.map((pad, idx) => {
             const isTht = pad.type === 'thru_hole';
             const isNp = pad.type === 'np_thru_hole';
@@ -891,47 +955,94 @@ export default function KiCadVectorRenderer({
                 : 0;
             const transform = pad.angle ? `rotate(${-pad.angle} ${pad.x} ${pad.y})` : undefined;
 
+            const mappedRaw = pinNameMap?.[pad.number] || '';
+            const pinName = mappedRaw && mappedRaw !== '~' ? mappedRaw : '';
+
+            // Determine outward direction from footprint center for clean non-overlapping outer labels
+            const dx = pad.x - (parsed.padCenterX ?? 0);
+            const dy = pad.y - (parsed.padCenterY ?? 0);
+            const horizontalDominant = Math.abs(dx) >= Math.abs(dy) * 0.85;
+            const padMin = Math.min(pad.w, pad.h);
+            const isTinyPad = padMin < 0.72;
+
+            let labelX = pad.x;
+            let labelY = pad.y;
+            let labelAnchor: 'start' | 'end' | 'middle' = 'middle';
+            const gap = Math.max(padMin * 0.25, fpNameSize * 0.55);
+
+            if (horizontalDominant) {
+              const sideSign = dx >= 0 ? 1 : -1;
+              labelX = pad.x + sideSign * (pad.w / 2 + gap);
+              labelY = pad.y + fpNameSize * 0.34;
+              labelAnchor = sideSign > 0 ? 'start' : 'end';
+            } else {
+              const sideSign = dy >= 0 ? 1 : -1;
+              labelX = pad.x;
+              labelY = pad.y + sideSign * (pad.h / 2 + gap + (sideSign > 0 ? fpNameSize * 0.5 : 0));
+              labelAnchor = 'middle';
+            }
+
+            // Inside pad number sizing (legible on THT rings & SMD rectangles)
+            const innerNumSize = Math.min(Math.max(padMin * 0.52, 0.28), fpNameSize * 0.95);
+            const combinedOuter = pad.number && pinName ? `${pad.number} · ${pinName}` : pinName || pad.number;
+
             return (
-              <g key={`pad-${idx}`} transform={transform}>
-                {pad.shape === 'circle' ? (
-                  <circle cx={pad.x} cy={pad.y} r={pad.w / 2} fill={padFill} />
-                ) : (
-                  <rect
-                    x={pad.x - pad.w / 2}
-                    y={pad.y - pad.h / 2}
-                    width={pad.w}
-                    height={pad.h}
-                    rx={cornerR}
-                    ry={cornerR}
-                    fill={padFill}
-                  />
-                )}
-
-                {pad.drillW > 0 &&
-                  (pad.drillOval ? (
-                    <rect
-                      x={pad.x - pad.drillW / 2}
-                      y={pad.y - pad.drillH / 2}
-                      width={pad.drillW}
-                      height={pad.drillH}
-                      rx={Math.min(pad.drillW, pad.drillH) / 2}
-                      fill={fpHole}
-                    />
+              <g key={`pad-${idx}`}>
+                <g transform={transform}>
+                  {pad.shape === 'circle' ? (
+                    <circle cx={pad.x} cy={pad.y} r={pad.w / 2} fill={padFill} />
                   ) : (
-                    <circle cx={pad.x} cy={pad.y} r={pad.drillW / 2} fill={fpHole} />
-                  ))}
+                    <rect
+                      x={pad.x - pad.w / 2}
+                      y={pad.y - pad.h / 2}
+                      width={pad.w}
+                      height={pad.h}
+                      rx={cornerR}
+                      ry={cornerR}
+                      fill={padFill}
+                    />
+                  )}
 
-                {showLabels && pad.number && (
+                  {pad.drillW > 0 &&
+                    (pad.drillOval ? (
+                      <rect
+                        x={pad.x - pad.drillW / 2}
+                        y={pad.y - pad.drillH / 2}
+                        width={pad.drillW}
+                        height={pad.drillH}
+                        rx={Math.min(pad.drillW, pad.drillH) / 2}
+                        fill={fpHole}
+                      />
+                    ) : (
+                      <circle cx={pad.x} cy={pad.y} r={pad.drillW / 2} fill={fpHole} />
+                    ))}
+                </g>
+
+                {showLabels && !isTinyPad && pad.number && (
                   <text
                     x={pad.x}
-                    y={pad.y + Math.min(pad.w, pad.h) * 0.16}
+                    y={pad.y + innerNumSize * 0.34}
                     textAnchor="middle"
                     fill={isTht ? fpSilk : '#FFFFFF'}
-                    fontSize={Math.max(Math.min(pad.w, pad.h) * 0.45, 0.25)}
-                    fontWeight="500"
+                    fontSize={innerNumSize}
+                    fontWeight="600"
                     fontFamily="Instrument Sans, sans-serif"
                   >
                     {pad.number}
+                  </text>
+                )}
+
+                {showLabels && (isTinyPad ? combinedOuter : pinName) && (
+                  <text
+                    x={labelX}
+                    y={labelY}
+                    textAnchor={labelAnchor}
+                    fill={fpOuterLabel}
+                    fontSize={fpNameSize * 0.9}
+                    fontWeight="500"
+                    fontFamily="Instrument Sans, sans-serif"
+                  >
+                    {isTinyPad ? combinedOuter : pinName}
                   </text>
                 )}
               </g>
@@ -944,68 +1055,19 @@ export default function KiCadVectorRenderer({
             .map((s, idx) => {
               const sw = Math.max(s.strokeWidth, baseStroke * 0.7);
               if (s.kind === 'line') {
-                return (
-                  <line
-                    key={`sk-${idx}`}
-                    x1={s.x1}
-                    y1={s.y1}
-                    x2={s.x2}
-                    y2={s.y2}
-                    stroke={fpSilk}
-                    strokeWidth={sw}
-                    strokeLinecap="round"
-                  />
-                );
+                return <line key={`sk-${idx}`} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={fpSilk} strokeWidth={sw} strokeLinecap="round" />;
               }
               if (s.kind === 'rect') {
-                return (
-                  <rect
-                    key={`sk-${idx}`}
-                    x={s.x1}
-                    y={s.y1}
-                    width={(s.x2 || 0) - (s.x1 || 0)}
-                    height={(s.y2 || 0) - (s.y1 || 0)}
-                    fill={s.filled ? fpSilk : 'none'}
-                    stroke={fpSilk}
-                    strokeWidth={sw}
-                  />
-                );
+                return <rect key={`sk-${idx}`} x={s.x1} y={s.y1} width={(s.x2 || 0) - (s.x1 || 0)} height={(s.y2 || 0) - (s.y1 || 0)} fill={s.filled ? fpSilk : 'none'} stroke={fpSilk} strokeWidth={sw} />;
               }
               if (s.kind === 'circle') {
-                return (
-                  <circle
-                    key={`sk-${idx}`}
-                    cx={s.cx}
-                    cy={s.cy}
-                    r={s.r}
-                    fill={s.filled ? fpSilk : 'none'}
-                    stroke={fpSilk}
-                    strokeWidth={sw}
-                  />
-                );
+                return <circle key={`sk-${idx}`} cx={s.cx} cy={s.cy} r={s.r} fill={s.filled ? fpSilk : 'none'} stroke={fpSilk} strokeWidth={sw} />;
               }
               if (s.kind === 'arc') {
-                return (
-                  <path
-                    key={`sk-${idx}`}
-                    d={s.d}
-                    fill="none"
-                    stroke={fpSilk}
-                    strokeWidth={sw}
-                    strokeLinecap="round"
-                  />
-                );
+                return <path key={`sk-${idx}`} d={s.d} fill="none" stroke={fpSilk} strokeWidth={sw} strokeLinecap="round" />;
               }
               if (s.kind === 'poly') {
-                return (
-                  <polygon
-                    key={`sk-${idx}`}
-                    points={s.pts}
-                    fill={s.filled ? fpSilk : 'none'}
-                    stroke={fpSilk}
-                    strokeWidth={sw}
-                  />
-                );
+                return <polygon key={`sk-${idx}`} points={s.pts} fill={s.filled ? fpSilk : 'none'} stroke={fpSilk} strokeWidth={sw} />;
               }
               return null;
             })}

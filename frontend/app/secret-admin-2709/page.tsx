@@ -2014,7 +2014,7 @@ export default function AdminDashboard() {
                     <div className="flex items-center gap-4 min-w-0 flex-1">
                       <div className="w-16 h-16 rounded-sm bg-[#FFFFFF] border border-[#E6E5E0] overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
                         {comp.component_image_url ? (
-                          <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain" />
+                          <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain mix-blend-multiply" />
                         ) : (
                           <span className="text-2xl">📦</span>
                         )}
