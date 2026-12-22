@@ -1,8 +1,8 @@
 import HomePageMotion from '@/components/HomePageMotion';
 
 export const metadata = {
-  title: 'Home | S SQUARE ELECTRONICS - PCB Component Hub',
-  description: 'Welcome to S SQUARE ELECTRONICS PCB Component Hub. Download verified KiCAD schematic symbols (.kicad_sym) and PCB footprints (.kicad_mod).',
+  title: 'S Square Electronics — Verified KiCad Component Library',
+  description: 'Production-checked schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.',
 };
 
 export default function HomePage() {

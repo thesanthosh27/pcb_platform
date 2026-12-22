@@ -47,16 +47,21 @@ export default function ImageCropModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-200">
-        <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-white relative z-10">
-          <h3 className="text-xl font-bold text-slate-800">Crop Image</h3>
-          <button onClick={onCancel} className="text-slate-400 hover:text-slate-600 transition-colors">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-primary/80 p-4">
+      <div className="bg-surface border border-outline rounded-sm w-full max-w-xl overflow-hidden flex flex-col">
+        <div className="px-6 py-4 border-b border-outline flex justify-between items-center bg-surface relative z-10">
+          <h3 className="font-title text-[16px] font-medium text-on-surface">Crop image</h3>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="font-label text-[13px] text-on-surface-variant hover:text-on-surface transition-colors"
+            aria-label="Close crop dialog"
+          >
+            Close
           </button>
         </div>
-        
-        <div className="relative w-full h-[400px] bg-slate-900">
+
+        <div className="relative w-full h-[400px] bg-primary">
           <Cropper
             image={imageSrc}
             crop={crop}
@@ -68,33 +73,37 @@ export default function ImageCropModal({
           />
         </div>
 
-        <div className="p-6 space-y-6 bg-white relative z-10">
+        <div className="p-6 space-y-5 bg-surface relative z-10 border-t border-outline">
           <div className="flex flex-col gap-2">
-            <label className="text-sm font-bold text-slate-700">Zoom: {Math.round(zoom * 100)}%</label>
-            <input 
-              type="range" 
-              value={zoom} 
-              min={1} 
-              max={3} 
-              step={0.1} 
-              onChange={(e) => setZoom(Number(e.target.value))} 
-              className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
+            <label className="font-label text-[12px] text-on-surface-variant tabular-nums">
+              Zoom: {Math.round(zoom * 100)}%
+            </label>
+            <input
+              type="range"
+              value={zoom}
+              min={1}
+              max={3}
+              step={0.1}
+              onChange={(e) => setZoom(Number(e.target.value))}
+              className="w-full h-1 bg-outline appearance-none cursor-pointer accent-primary"
             />
           </div>
 
-          <div className="flex gap-4">
-            <button 
-              onClick={onCancel} 
-              className="flex-1 py-3 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition-colors"
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="flex-1 py-2.5 bg-surface border border-outline hover:border-on-surface text-on-surface rounded-sm font-label text-[14px] font-medium transition-colors"
             >
               Cancel
             </button>
-            <button 
-              onClick={handleApply} 
+            <button
+              type="button"
+              onClick={handleApply}
               disabled={isProcessing}
-              className="flex-1 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="flex-1 py-2.5 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {isProcessing ? 'Processing...' : 'Apply Crop'}
+              {isProcessing ? 'Processing...' : 'Apply crop'}
             </button>
           </div>
         </div>

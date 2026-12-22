@@ -1,11 +1,20 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Instrument_Sans } from 'next/font/google';
 import Navbar from '@/components/Navbar';
+import CustomCursor from '@/components/CustomCursor';
 import AIAssistantWidget from '@/components/AIAssistantWidget';
 
+const instrumentSans = Instrument_Sans({
+  subsets: ['latin'],
+  variable: '--font-instrument-sans',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'S SQUARE ELECTRONICS | PCB Component Hub',
-  description: 'Download verified KiCAD PCB Footprints & Schematic Symbols by S SQUARE ELECTRONICS',
+  title: 'S Square Electronics — Verified KiCad Component Library',
+  description: 'Precision KiCad schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.',
   icons: {
     icon: '/logo.png',
   },
@@ -17,33 +26,63 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="bg-slate-50 text-slate-900 min-h-screen flex flex-col font-sans antialiased bg-dot-pattern selection:bg-blue-200">
+    <html lang="en" className={instrumentSans.variable}>
+      <body className="bg-surface text-on-surface font-body antialiased min-h-screen flex flex-col overflow-x-hidden selection:bg-primary selection:text-on-primary">
+        <CustomCursor />
         <Navbar />
 
-        <main className="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full relative">
-          {/* Subtle background glow effect */}
-          <div className="absolute top-0 -left-4 w-72 h-72 bg-blue-100 rounded-full mix-blend-multiply filter blur-3xl opacity-30 pointer-events-none"></div>
-          <div className="absolute top-40 -right-4 w-72 h-72 bg-emerald-100 rounded-full mix-blend-multiply filter blur-3xl opacity-30 pointer-events-none"></div>
-          <div className="relative z-10">
-            {children}
-          </div>
-        </main>
+        <div className="flex-1 flex flex-col w-full">
+          {children}
+        </div>
 
-        <footer className="border-t border-slate-200 py-8 text-center text-slate-400 text-sm font-medium bg-white/50 backdrop-blur-sm space-y-2">
-          <p>
-            Questions or custom component requests? Contact us at{' '}
-            <a
-              href="mailto:ssquareelectronics2026@gmail.com?subject=Regarding%20PCB%20Component%20Request"
-              className="text-blue-600 hover:text-blue-700 font-semibold underline transition-colors"
-            >
-              ssquareelectronics2026@gmail.com
-            </a>
-          </p>
-          <p>&copy; {new Date().getFullYear()} S SQUARE ELECTRONICS — PCB Component Hub. Built for Electronic Engineers.</p>
+        {/* Minimal Editorial Footer matching Stitch 1:1 */}
+        <footer className="w-full border-t border-outline bg-surface">
+          <div className="max-w-[1440px] mx-auto px-6 sm:px-12 pt-12 pb-20 sm:pb-16">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-8 pb-10">
+              <div className="sm:col-span-4 flex flex-col gap-2.5">
+                <span className="font-label text-[13px] font-medium text-on-surface">Library</span>
+                <Link href="/components" className="font-body text-[14px] text-on-surface-variant hover:text-on-surface transition-colors duration-100">
+                  All components
+                </Link>
+                <Link href="/components?category=Integrated%20Circuits%20(ICs)" className="font-body text-[14px] text-on-surface-variant hover:text-on-surface transition-colors duration-100">
+                  Integrated circuits
+                </Link>
+                <Link href="/components?category=Microcontrollers" className="font-body text-[14px] text-on-surface-variant hover:text-on-surface transition-colors duration-100">
+                  Microcontrollers
+                </Link>
+              </div>
+              <div className="sm:col-span-4 flex flex-col gap-2.5">
+                <span className="font-label text-[13px] font-medium text-on-surface">Resources</span>
+                <Link href="/tutorial/symbol" className="font-body text-[14px] text-on-surface-variant hover:text-on-surface transition-colors duration-100">
+                  KiCad import guide
+                </Link>
+                <Link href="/request/component" className="font-body text-[14px] text-on-surface-variant hover:text-on-surface transition-colors duration-100">
+                  Request a footprint
+                </Link>
+                <Link href="/request/project" className="font-body text-[14px] text-on-surface-variant hover:text-on-surface transition-colors duration-100">
+                  Request a PCB project
+                </Link>
+              </div>
+              <div className="sm:col-span-4 flex flex-col gap-2.5">
+                <span className="font-label text-[13px] font-medium text-on-surface">S Square Electronics</span>
+                <p className="font-body text-[14px] leading-[20px] text-on-surface-variant max-w-xs">
+                  Precision KiCad symbols, IPC-7351 footprints, and 3D STEP models.
+                </p>
+                <a
+                  href="mailto:ssquareelectronics2026@gmail.com?subject=Regarding%20PCB%20Component%20Request"
+                  className="font-body text-[13px] text-on-surface-variant hover:text-on-surface transition-colors duration-100"
+                >
+                  ssquareelectronics2026@gmail.com
+                </a>
+              </div>
+            </div>
+            <div className="border-t border-outline pt-6 flex items-center justify-between text-[12px] text-on-surface-variant sm:pr-36">
+              <span>© {new Date().getFullYear()} S Square Electronics</span>
+              <span className="tabular-nums">KiCad 8.0 / 9.0</span>
+            </div>
+          </div>
         </footer>
 
-        {/* Global Floating AI Hardware Assistant */}
         <AIAssistantWidget />
       </body>
     </html>

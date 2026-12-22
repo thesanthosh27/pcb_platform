@@ -3,18 +3,97 @@
 @tailwind utilities;
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --gallery-white: #FFFFFF;
+  --archival-off-white: #FAF9F7;
+  --warm-stone: #F3F2EE;
+  --deep-charcoal: #141413;
+  --neutral-gray: #6E6D68;
+  --hairline-rule: #E6E5E0;
+  --outline-variant: #D5D4CE;
+  --warm-vermilion: #C84628;
 }
 
+html,
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--gallery-white);
+  color: var(--deep-charcoal);
+  font-family: var(--font-instrument-sans), "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Faint dot pattern utility */
-.bg-dot-pattern {
-  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
-  background-size: 24px 24px;
+/* Custom Stitch Architectural Cursor (desktop fine-pointer only) */
+html.has-custom-cursor,
+html.has-custom-cursor body,
+html.has-custom-cursor a,
+html.has-custom-cursor button,
+html.has-custom-cursor [role="button"],
+html.has-custom-cursor summary {
+  cursor: none !important;
+}
+
+html.has-custom-cursor input,
+html.has-custom-cursor textarea,
+html.has-custom-cursor select {
+  cursor: text !important;
+}
+
+#ssq-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  will-change: transform;
+}
+
+#ssq-cursor.is-visible {
+  opacity: 1;
+}
+
+#ssq-cursor svg {
+  display: block;
+  transform-origin: 2px 2px;
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#ssq-cursor path {
+  fill: #141413;
+  stroke: #FFFFFF;
+  stroke-width: 1.25;
+  stroke-linejoin: miter;
+  transition: fill 150ms ease;
+}
+
+#ssq-cursor.is-hovering svg {
+  transform: scale(1.1);
+}
+
+#ssq-cursor.is-hovering path {
+  fill: #C84628;
+}
+
+#ssq-cursor.is-pressed svg {
+  transform: scale(0.88);
+}
+
+:where(a, button, input, textarea, select):focus-visible {
+  outline: 1.5px solid #C84628;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ssq-cursor {
+    display: none !important;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

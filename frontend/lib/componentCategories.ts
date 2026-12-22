@@ -119,15 +119,15 @@ export function getMountingBadgeClass(mounting?: string | null): string {
   const m = normalizeMountingType(mounting);
   switch (m) {
     case 'SMD':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
+      return 'text-[#141413] border-[#E6E5E0] bg-[#FAF9F7]';
     case 'THT':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return 'text-[#141413] border-[#D5D4CE] bg-[#F3F2EE]';
     case 'SMD & THT':
-      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      return 'text-[#C84628] border-[#C84628]/40 bg-[#FAF9F7]';
     case 'Module':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'text-[#6E6D68] border-[#E6E5E0] bg-[#FFFFFF]';
     default:
-      return 'bg-slate-100 text-slate-600 border-slate-200';
+      return 'text-[#6E6D68] border-[#E6E5E0] bg-[#FFFFFF]';
   }
 }
 

@@ -1,407 +1,503 @@
 'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { motion, type Variants } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion,
+  useAnimationFrame,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+  useVelocity,
+} from 'framer-motion';
+import { supabase } from '@/lib/supabase';
+import {
+  COMPONENT_CATEGORIES,
+  normalizeCategory,
+  type ComponentPackageRecord,
+  type ComponentRecord,
+} from '@/lib/componentCategories';
 
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.12,
-      delayChildren: 0.1,
-    },
-  },
-};
+function FloatingHeroFrame({
+  src,
+  alt,
+  className,
+  parallaxY,
+  prefersReducedMotion,
+}: {
+  src: string;
+  alt: string;
+  className: string;
+  parallaxY: any;
+  prefersReducedMotion: boolean | null;
+}) {
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 22 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.55, ease: 'easeOut' },
-  },
-};
+  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (prefersReducedMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rx: -ny * 10, ry: nx * 10 });
+  };
 
-const cardHoverVariants: Variants = {
-  hover: {
-    y: -8,
-    scale: 1.01,
-    boxShadow: '0 20px 35px -10px rgba(37, 99, 235, 0.12)',
-    transition: { duration: 0.25, ease: 'easeOut' },
-  },
-};
+  const handleLeave = () => setTilt({ rx: 0, ry: 0 });
+
+  return (
+    <motion.div
+      style={prefersReducedMotion ? undefined : { y: parallaxY }}
+      initial={prefersReducedMotion ? undefined : { opacity: 0, y: 18 }}
+      animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      <div
+        onPointerMove={handleMove}
+        onPointerLeave={handleLeave}
+        className="w-full h-full bg-surface-container rounded-sm overflow-hidden p-4 transition-transform duration-200 ease-out"
+        style={
+          prefersReducedMotion
+            ? undefined
+            : {
+                transform: `perspective(700px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+              }
+        }
+      >
+        <img src={src} alt={alt} className="w-full h-full object-cover" />
+      </div>
+    </motion.div>
+  );
+}
+
+function VelocityMarquee({ prefersReducedMotion }: { prefersReducedMotion: boolean | null }) {
+  const baseX = useMotionValue(0);
+  const { scrollY } = useScroll();
+  const scrollVelocity = useVelocity(scrollY);
+  const smoothVelocity = useSpring(scrollVelocity, { damping: 50, stiffness: 320 });
+  const velocityFactor = useTransform(smoothVelocity, [-1500, 1500], [-3.5, 3.5], { clamp: true });
+
+  useAnimationFrame((_t, delta) => {
+    if (prefersReducedMotion) return;
+    const moveBy = -(0.0022 + Math.abs(velocityFactor.get()) * 0.003) * delta;
+    let next = baseX.get() + moveBy;
+    if (next <= -33.3333) next += 33.3333;
+    if (next > 0) next -= 33.3333;
+    baseX.set(next);
+  });
+
+  const x = useTransform(baseX, (v) => `${v}%`);
+  const phrase = 'KiCad 8+ Verified \u00A0—\u00A0 Schematic Symbols \u00A0—\u00A0 PCB Footprints \u00A0—\u00A0 3D STEP Models';
+
+  return (
+    <section
+      aria-label="Library capabilities"
+      className="w-full border-t border-b border-outline py-5 overflow-hidden bg-surface"
+    >
+      <motion.div
+        style={prefersReducedMotion ? undefined : { x }}
+        className="flex whitespace-nowrap gap-12 will-change-transform"
+      >
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            aria-hidden={i > 0 ? true : undefined}
+            className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface-variant"
+          >
+            {phrase}
+          </span>
+        ))}
+      </motion.div>
+    </section>
+  );
+}
 
 export default function HomePageMotion() {
+  const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
+  const heroRef = useRef<HTMLElement>(null);
+
+  const [query, setQuery] = useState('');
+  const [components, setComponents] = useState<ComponentRecord[]>([]);
+  const [pkgCounts, setPkgCounts] = useState<Record<string, number>>({});
+  const [activeDirIdx, setActiveDirIdx] = useState<number>(0);
+  const [loading, setLoading] = useState(true);
+
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const parallax1 = useTransform(scrollYProgress, [0, 1], [0, -56]);
+  const parallax2 = useTransform(scrollYProgress, [0, 1], [0, -90]);
+  const parallax3 = useTransform(scrollYProgress, [0, 1], [0, -38]);
+
+  useEffect(() => {
+    const loadHomeData = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('components')
+          .select('*')
+          .order('id', { ascending: false });
+
+        if (!error && data) {
+          setComponents(data as ComponentRecord[]);
+          if (data.length > 1) setActiveDirIdx(1);
+        }
+
+        const { data: pkgRows, error: pkgErr } = await supabase
+          .from('component_packages')
+          .select('component_id');
+
+        if (!pkgErr && pkgRows) {
+          const map: Record<string, number> = {};
+          (pkgRows as Pick<ComponentPackageRecord, 'component_id'>[]).forEach((row) => {
+            const key = String(row.component_id);
+            map[key] = (map[key] || 0) + 1;
+          });
+          setPkgCounts(map);
+        }
+      } catch (err) {
+        console.warn('Homepage catalog fetch note:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadHomeData();
+  }, []);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = query.trim();
+    router.push(trimmed ? `/components?q=${encodeURIComponent(trimmed)}` : '/components');
+  };
+
+  const featuredParts = useMemo(() => components.slice(0, 4), [components]);
+  const recentAdditions = useMemo(() => components.slice(0, 6), [components]);
+
+  const categorySummary = useMemo(() => {
+    const counts: Record<string, number> = {};
+    components.forEach((comp) => {
+      const cat = normalizeCategory(comp.category);
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+    const baseList = [
+      'Microcontrollers',
+      'Integrated Circuits (ICs)',
+      'Transistors',
+      'Diodes',
+      'Displays',
+      'Sensors',
+    ];
+    // Include any additional categories that actually have items
+    COMPONENT_CATEGORIES.forEach((c) => {
+      if ((counts[c] || 0) > 0 && !baseList.includes(c)) {
+        baseList.push(c);
+      }
+    });
+    return baseList.map((name) => ({
+      name,
+      displayLabel: name === 'Integrated Circuits (ICs)' ? 'Integrated Circuits' : name,
+      count: counts[name] || 0,
+    }));
+  }, [components]);
+
+  const formatPkgMeta = (comp: ComponentRecord) => {
+    const cat = normalizeCategory(comp.category);
+    const shortCat = cat === 'Integrated Circuits (ICs)' ? 'Integrated Circuits' : cat;
+    const count = pkgCounts[String(comp.id)] || 0;
+    return count > 0
+      ? `${shortCat} · ${count} ${count === 1 ? 'package' : 'packages'}`
+      : shortCat;
+  };
+
+  const totalCount = components.length;
+
   return (
-    <div className="space-y-16 sm:space-y-24 relative z-10 pb-8">
-      
-      {/* HERO SECTION */}
-      <motion.section 
-        initial="hidden"
-        animate="visible"
-        variants={containerVariants}
-        className="text-center py-12 sm:py-20 px-4 bg-white/75 border border-slate-200/80 backdrop-blur-md rounded-[2.5rem] shadow-xl shadow-slate-200/50 relative overflow-hidden"
+    <div className="w-full">
+      {/* Kinetic Editorial Hero (1:1 Stitch Layout) */}
+      <section
+        ref={heroRef}
+        className="w-full max-w-[1440px] mx-auto px-6 sm:px-12 min-h-[calc(100vh-72px)] lg:min-h-[780px] flex flex-col justify-between pt-14 sm:pt-16 pb-12 relative"
       >
-        {/* Animated ambient background gradient */}
-        <div className="absolute inset-0 bg-gradient-to-b from-blue-50/70 via-white to-emerald-50/40 pointer-events-none"></div>
-        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-96 bg-blue-400/10 rounded-full blur-3xl pointer-events-none"></div>
-        
-        <div className="relative z-10 max-w-4xl mx-auto space-y-6">
-          
-          {/* Prominent Centered Logo with Gentle Floating Animation */}
-          <motion.div variants={itemVariants} className="flex justify-center items-center">
-            <motion.div
-              animate={{
-                y: [0, -8, 0],
-              }}
-              transition={{
-                repeat: Infinity,
-                duration: 4,
-                ease: 'easeInOut',
-              }}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.98 }}
-              className="relative inline-flex items-center justify-center p-2 cursor-pointer group"
-            >
-              {/* Soft ambient pulse glow behind logo */}
-              <div className="absolute inset-0 bg-gradient-to-r from-blue-400/20 via-sky-300/20 to-emerald-400/20 rounded-full blur-2xl opacity-60 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none scale-125" />
-              
-              <img 
-                src="/logo.png" 
-                alt="S SQUARE ELECTRONICS Logo" 
-                className="relative z-10 w-48 sm:w-60 md:w-72 lg:w-80 h-auto object-contain drop-shadow-md select-none" 
-              />
-            </motion.div>
-          </motion.div>
+        <div className="relative py-6 sm:py-8">
+          {/* 3 Floating Warm Stone Hardware Frames (swappable via public/hero/hero-1..3.png) */}
+          <FloatingHeroFrame
+            src="/hero/hero-1.png"
+            alt="Precision PCB hardware reference 1"
+            className="hidden lg:block absolute right-12 -top-2 w-52 h-52"
+            parallaxY={parallax1}
+            prefersReducedMotion={prefersReducedMotion}
+          />
+          <FloatingHeroFrame
+            src="/hero/hero-2.png"
+            alt="Precision PCB hardware reference 2"
+            className="hidden lg:block absolute right-72 top-52 w-44 h-44"
+            parallaxY={parallax2}
+            prefersReducedMotion={prefersReducedMotion}
+          />
+          <FloatingHeroFrame
+            src="/hero/hero-3.png"
+            alt="Precision PCB hardware reference 3"
+            className="hidden lg:block absolute right-16 top-72 w-40 h-40"
+            parallaxY={parallax3}
+            prefersReducedMotion={prefersReducedMotion}
+          />
 
-          {/* Main Title */}
-          <motion.h1 
-            variants={itemVariants}
-            className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-slate-900 leading-[1.15]"
-          >
-            PCB Component Hub
-          </motion.h1>
+          {/* Staggered 3-Line Instrument Sans Headline */}
+          <h1 className="relative z-10 flex flex-col gap-2 sm:gap-3 max-w-4xl">
+            {[
+              { text: 'Precision KiCad', indent: false },
+              { text: 'Footprints & Symbols', indent: true },
+              { text: 'Built for Real Boards.', indent: false },
+            ].map((line, i) => (
+              <span
+                key={line.text}
+                className={`block overflow-hidden pb-1 ${line.indent ? 'sm:pl-20 lg:pl-36' : ''}`}
+              >
+                <motion.span
+                  initial={prefersReducedMotion ? undefined : { y: '108%' }}
+                  animate={prefersReducedMotion ? undefined : { y: 0 }}
+                  transition={{
+                    duration: 0.65,
+                    delay: i * 0.08,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="block font-display font-medium text-[32px] leading-[36px] sm:text-[48px] sm:leading-[52px] tracking-[-0.03em] text-on-surface"
+                >
+                  {line.text}
+                </motion.span>
+              </span>
+            ))}
+          </h1>
 
-          {/* Descriptive CAD text */}
-          <motion.p 
-            variants={itemVariants}
-            className="text-slate-600 text-base sm:text-xl font-medium max-w-2xl mx-auto leading-relaxed"
+          <motion.p
+            initial={prefersReducedMotion ? undefined : { opacity: 0, y: 12 }}
+            animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="font-body text-[15px] leading-[22px] text-on-surface-variant max-w-md mt-8 sm:mt-10 text-pretty"
           >
-            Your dedicated engineering resource for verified KiCAD schematic symbols (<code className="text-blue-700 bg-blue-50 font-semibold px-1.5 py-0.5 rounded text-sm sm:text-base border border-blue-100">.kicad_sym</code>) and PCB footprints (<code className="text-emerald-700 bg-emerald-50 font-semibold px-1.5 py-0.5 rounded text-sm sm:text-base border border-emerald-100">.kicad_mod</code>).
+            Production-checked schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.
           </motion.p>
-
-          <motion.p 
-            variants={itemVariants}
-            className="text-slate-500 text-sm sm:text-base max-w-xl mx-auto leading-relaxed"
-          >
-            Accelerate your hardware designs with verified, production-ready KiCAD libraries and step-by-step documentation.
-          </motion.p>
-
-          {/* Call-to-Action Buttons */}
-          <motion.div 
-            variants={itemVariants}
-            className="pt-4 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4 max-w-2xl mx-auto"
-          >
-            <motion.div whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.96 }}>
-              <Link
-                href="/components"
-                className="px-7 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-black text-base rounded-2xl shadow-xl shadow-blue-600/25 transition-all flex items-center gap-2"
-              >
-                <span>Browse Components</span>
-                <span>&rarr;</span>
-              </Link>
-            </motion.div>
-
-            <motion.div whileHover={{ scale: 1.04, y: -2 }} whileTap={{ scale: 0.96 }}>
-              <Link
-                href="/tutorial/symbol"
-                className="px-6 py-4 bg-white hover:bg-slate-50 text-slate-800 font-bold text-base rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all inline-block"
-              >
-                Symbol Tutorial
-              </Link>
-            </motion.div>
-
-            <motion.div whileHover={{ scale: 1.04, y: -2 }} whileTap={{ scale: 0.96 }}>
-              <Link
-                href="/tutorial/footprint"
-                className="px-6 py-4 bg-white hover:bg-slate-50 text-slate-800 font-bold text-base rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all inline-block"
-              >
-                Footprint Tutorial
-              </Link>
-            </motion.div>
-
-            <motion.div whileHover={{ scale: 1.05, y: -2 }} whileTap={{ scale: 0.96 }}>
-              <a
-                href="https://www.kicad.org/download/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-6 py-4 bg-slate-900 hover:bg-blue-600 text-white font-bold text-base rounded-2xl shadow-sm hover:shadow-lg hover:shadow-slate-900/10 transition-all inline-flex items-center gap-1.5"
-              >
-                <span>Download KiCAD</span>
-                <span className="text-xs">↗</span>
-              </a>
-            </motion.div>
-          </motion.div>
-
         </div>
-      </motion.section>
 
-      {/* HOW IT WORKS / PLATFORM WORKFLOW */}
-      <section className="space-y-10">
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-50px' }}
-          transition={{ duration: 0.5 }}
-          className="text-center max-w-2xl mx-auto space-y-3"
-        >
-          <span className="text-xs uppercase font-extrabold tracking-widest text-blue-600 bg-blue-50 border border-blue-100 rounded-full px-3.5 py-1">
-            Platform Workflow
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            How It Works
-          </h2>
-          <p className="text-slate-500 font-medium text-base">
-            Everything you need to go from component selection to PCB routing in KiCAD.
-          </p>
-        </motion.div>
+        {/* Hero Bottom Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pt-12 sm:pt-16">
+          <form onSubmit={handleSearch} className="flex items-end gap-5 w-full max-w-xl">
+            <label className="block flex-1">
+              <span className="sr-only">Search components</span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search ESP32, CD74HC4067, SOIC..."
+                className="w-full px-0 py-2.5 bg-transparent border-0 border-b border-outline rounded-none font-body text-[14px] text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-accent focus:ring-0 transition-colors duration-100"
+              />
+            </label>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          
-          {/* Card 1: Browse & Download */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-50px' }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            variants={cardHoverVariants}
-            whileHover="hover"
-            className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm flex flex-col justify-between group cursor-default"
+            <button
+              type="submit"
+              className="shrink-0 inline-flex items-center justify-center px-5 py-2.5 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
+            >
+              Browse library
+            </button>
+          </form>
+
+          <a
+            href="#directory"
+            className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 whitespace-nowrap"
           >
-            <div className="space-y-4">
-              <motion.div 
-                whileHover={{ rotate: 10, scale: 1.1 }}
-                className="w-14 h-14 bg-blue-50 border border-blue-100 text-blue-600 rounded-2xl flex items-center justify-center text-2xl font-black transition-transform"
-              >
-                📦
-              </motion.div>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight">
-                1. Browse &amp; Download
-              </h3>
-              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Search through our catalog of verified ICs, microcontrollers, SMD passives, and connectors. Preview 2D footprints and download CAD files directly.
-              </p>
-            </div>
-            <div className="pt-6 mt-6 border-t border-slate-100">
-              <Link
-                href="/components"
-                className="text-blue-600 font-bold text-sm inline-flex items-center gap-1.5 hover:gap-2.5 transition-all"
-              >
-                <span>Explore Catalog</span>
-                <span>&rarr;</span>
-              </Link>
-            </div>
-          </motion.div>
-
-          {/* Card 2: Step-by-Step Tutorials */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-50px' }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-            variants={cardHoverVariants}
-            whileHover="hover"
-            className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm flex flex-col justify-between group cursor-default"
-          >
-            <div className="space-y-4">
-              <motion.div 
-                whileHover={{ rotate: 10, scale: 1.1 }}
-                className="w-14 h-14 bg-emerald-50 border border-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center text-2xl font-black transition-transform"
-              >
-                📚
-              </motion.div>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight">
-                2. Step-by-Step Tutorials
-              </h3>
-              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Follow our official documentation tutorials with screenshots to import symbols into the KiCAD Symbol Editor and footprints into the Footprint Editor.
-              </p>
-            </div>
-            <div className="pt-6 mt-6 border-t border-slate-100 flex items-center gap-4">
-              <Link
-                href="/tutorial/symbol"
-                className="text-blue-600 font-bold text-sm inline-flex items-center gap-1 hover:underline"
-              >
-                Symbol Guide &rarr;
-              </Link>
-              <Link
-                href="/tutorial/footprint"
-                className="text-emerald-600 font-bold text-sm inline-flex items-center gap-1 hover:underline"
-              >
-                Footprint Guide &rarr;
-              </Link>
-            </div>
-          </motion.div>
-
-          {/* Card 3: Custom Component Requests */}
-          <motion.div
-            initial={{ opacity: 0, y: 25 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-50px' }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            variants={cardHoverVariants}
-            whileHover="hover"
-            className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm flex flex-col justify-between group cursor-default"
-          >
-            <div className="space-y-4">
-              <motion.div 
-                whileHover={{ rotate: 10, scale: 1.1 }}
-                className="w-14 h-14 bg-amber-50 border border-amber-100 text-amber-600 rounded-2xl flex items-center justify-center text-2xl font-black transition-transform"
-              >
-                🚀
-              </motion.div>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight">
-                3. Request Custom Parts
-              </h3>
-              <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Can&apos;t find a specific component? Submit a reference URL, datasheet, or part description. Our team will design, verify, and email you when it&apos;s ready.
-              </p>
-            </div>
-            <div className="pt-6 mt-6 border-t border-slate-100 flex items-center gap-3">
-              <Link
-                href="/request/component"
-                className="text-amber-700 font-bold text-sm inline-flex items-center gap-1 hover:underline"
-              >
-                <span>Request Component</span>
-                <span>&rarr;</span>
-              </Link>
-              <span className="text-slate-300">•</span>
-              <Link
-                href="/request/project"
-                className="text-blue-600 font-bold text-sm inline-flex items-center gap-1 hover:underline"
-              >
-                <span>Project Design</span>
-                <span>&rarr;</span>
-              </Link>
-            </div>
-          </motion.div>
-
+            Scroll to explore ↓
+          </a>
         </div>
       </section>
 
-      {/* VALUE HIGHLIGHTS */}
-      <motion.section 
-        initial={{ opacity: 0, y: 30 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-50px' }}
-        transition={{ duration: 0.6 }}
-        className="bg-slate-900 text-white rounded-[2.5rem] p-8 sm:p-14 relative overflow-hidden shadow-2xl"
-      >
-        <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="max-w-4xl mx-auto space-y-10 relative z-10">
-          <div className="text-center space-y-3">
-            <span className="text-xs uppercase font-extrabold tracking-widest text-blue-400 bg-blue-950/60 border border-blue-800 rounded-full px-4 py-1.5">
-              Why S SQUARE ELECTRONICS
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
-              Designed by Hardware Engineers, for Hardware Engineers
+      {/* Full-Bleed Scroll-Velocity-Reactive Kinetic Marquee */}
+      <VelocityMarquee prefersReducedMotion={prefersReducedMotion} />
+
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 sm:px-12">
+        {/* Interactive Featured Directory */}
+        <section id="directory" className="pt-20 pb-24 relative">
+          <div className="flex items-baseline justify-between mb-6">
+            <h2 className="font-label text-[13px] font-medium text-on-surface-variant">
+              Featured directory
             </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-            <motion.div whileHover={{ x: 4 }} className="flex gap-4 items-start transition-all">
-              <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-lg flex-shrink-0">
-                ✓
-              </div>
-              <div>
-                <h4 className="text-lg font-bold mb-1">KiCAD 7 &amp; 8 Ready</h4>
-                <p className="text-slate-400 text-sm leading-relaxed">
-                  All exported files strictly follow KiCAD s-expression standards for instant import without format conversion.
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div whileHover={{ x: 4 }} className="flex gap-4 items-start transition-all">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-lg flex-shrink-0">
-                ✓
-              </div>
-              <div>
-                <h4 className="text-lg font-bold mb-1">Verified Dimensions &amp; Pinouts</h4>
-                <p className="text-slate-400 text-sm leading-relaxed">
-                  Footprint pad geometries, pin numbering, and 3D keep-outs are checked against manufacturer specifications.
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div whileHover={{ x: 4 }} className="flex gap-4 items-start transition-all">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-lg flex-shrink-0">
-                ✓
-              </div>
-              <div>
-                <h4 className="text-lg font-bold mb-1">100% Free &amp; Open Access</h4>
-                <p className="text-slate-400 text-sm leading-relaxed">
-                  No subscription fees or download caps. Open access for hobbyists, engineering students, and commercial teams.
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div whileHover={{ x: 4 }} className="flex gap-4 items-start transition-all">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-lg flex-shrink-0">
-                ✓
-              </div>
-              <div>
-                <h4 className="text-lg font-bold mb-1">Direct Engineering Support</h4>
-                <p className="text-slate-400 text-sm leading-relaxed">
-                  Have questions or custom requirements? Email us directly at <a href="mailto:ssquareelectronics2026@gmail.com" className="text-blue-400 underline">ssquareelectronics2026@gmail.com</a>.
-                </p>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </motion.section>
-
-      {/* FINAL CALL TO ACTION */}
-      <motion.section 
-        initial={{ opacity: 0, y: 25 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-50px' }}
-        transition={{ duration: 0.55 }}
-        className="text-center bg-white border border-slate-200 rounded-3xl p-10 sm:p-14 shadow-sm"
-      >
-        <h3 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mb-3">
-          Ready to start your PCB layout?
-        </h3>
-        <p className="text-slate-500 text-base max-w-lg mx-auto mb-8 font-medium">
-          Browse our component catalog or request a custom footprint for your hardware project.
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3.5">
-          <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }}>
             <Link
               href="/components"
-              className="px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 transition-all text-sm inline-block"
+              className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 tabular-nums"
             >
-              Browse Catalog &rarr;
+              {totalCount > 0 ? `View all ${totalCount} parts →` : 'View library →'}
             </Link>
-          </motion.div>
-          <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }}>
-            <Link
-              href="/request/component"
-              className="px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition-all text-sm inline-block border border-slate-200"
-            >
-              Request Component
-            </Link>
-          </motion.div>
-          <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }}>
-            <Link
-              href="/request/project"
-              className="px-6 py-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl transition-all text-sm inline-block border border-indigo-200"
-            >
-              Request Project Design
-            </Link>
-          </motion.div>
-        </div>
-      </motion.section>
+          </div>
 
+          {loading ? (
+            <div className="border-t border-b border-outline divide-y divide-outline">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="py-7 flex items-center justify-between">
+                  <div className="h-7 w-60 bg-surface-container rounded-sm" />
+                  <div className="h-4 w-36 bg-surface-container rounded-sm" />
+                </div>
+              ))}
+            </div>
+          ) : featuredParts.length > 0 ? (
+            <div className="border-t border-b border-outline divide-y divide-outline relative">
+              {featuredParts.map((comp, idx) => {
+                const isActive = idx === activeDirIdx;
+                const previewImg =
+                  comp.component_image_url || comp.footprint_preview_url || comp.symbol_preview_url;
+
+                return (
+                  <Link
+                    key={comp.id}
+                    href={`/components/${comp.id}`}
+                    onMouseEnter={() => setActiveDirIdx(idx)}
+                    onFocus={() => setActiveDirIdx(idx)}
+                    className={`dir-row relative flex items-center justify-between py-6 sm:py-7 gap-4 transition-colors duration-150 ${
+                      isActive ? 'bg-surface-container-low' : 'hover:bg-surface-container-low'
+                    }`}
+                  >
+                    <motion.div
+                      animate={prefersReducedMotion ? undefined : { x: isActive ? 24 : 0 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="flex items-baseline gap-6 sm:gap-8 min-w-0"
+                    >
+                      <span
+                        className={`font-label text-[13px] font-medium tabular-nums flex-shrink-0 transition-colors duration-100 ${
+                          isActive ? 'text-accent' : 'text-on-surface-variant'
+                        }`}
+                      >
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="font-headline text-[24px] sm:text-[36px] font-medium leading-[30px] sm:leading-[38px] tracking-[-0.03em] text-on-surface truncate">
+                        {comp.name}
+                      </span>
+                    </motion.div>
+
+                    <span className="hidden sm:inline font-label text-[13px] font-medium text-on-surface-variant tabular-nums flex-shrink-0">
+                      {formatPkgMeta(comp)}
+                    </span>
+
+                    {/* Floating -2deg Warm Stone Preview Card */}
+                    <AnimatePresence>
+                      {isActive && previewImg && (
+                        <motion.div
+                          key={`preview-${comp.id}`}
+                          initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.94, rotate: -2 }}
+                          animate={prefersReducedMotion ? undefined : { opacity: 1, scale: 1, rotate: -2 }}
+                          exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.94 }}
+                          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                          className="hidden lg:block absolute right-64 -top-12 z-20 w-48 h-48 bg-surface-container rounded-sm p-4 pointer-events-none"
+                        >
+                          <img
+                            src={previewImg}
+                            alt={comp.name}
+                            className="w-full h-full object-contain mix-blend-multiply"
+                          />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="border-t border-b border-outline py-12 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="font-body text-[14px] text-on-surface-variant">
+                No components published yet. Connect your library or submit a component request.
+              </p>
+              <Link
+                href="/request/component"
+                className="font-label text-[13px] font-medium text-on-surface hover:text-accent transition-colors duration-100"
+              >
+                Request a component →
+              </Link>
+            </div>
+          )}
+        </section>
+
+        {/* Recent Additions 3-Column Gallery */}
+        <section className="pt-4 pb-24">
+          <div className="flex items-baseline justify-between mb-8">
+            <h2 className="font-headline text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface">
+              Recent additions
+            </h2>
+            <Link
+              href="/components"
+              className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100 tabular-nums"
+            >
+              {totalCount > 0 ? `View all ${totalCount} parts →` : 'View library →'}
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="space-y-3">
+                  <div className="aspect-square w-full bg-surface-container rounded-sm" />
+                  <div className="h-4 w-36 bg-surface-container rounded-sm" />
+                </div>
+              ))}
+            </div>
+          ) : recentAdditions.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
+              {recentAdditions.map((comp) => {
+                const img =
+                  comp.component_image_url || comp.symbol_preview_url || comp.footprint_preview_url;
+                return (
+                  <Link key={comp.id} href={`/components/${comp.id}`} className="group block">
+                    <div className="aspect-square w-full bg-surface-container rounded-sm overflow-hidden mb-3 flex items-center justify-center p-10">
+                      {img ? (
+                        <img
+                          src={img}
+                          alt={comp.name}
+                          className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <span className="text-[12px] text-on-surface-variant">No preview</span>
+                      )}
+                    </div>
+                    <h3 className="font-title text-[15px] font-medium leading-[20px] tracking-[-0.01em] text-on-surface group-hover:text-accent transition-colors duration-100">
+                      {comp.mpn || comp.name}
+                    </h3>
+                    <p className="font-label text-[12px] leading-[16px] text-on-surface-variant mt-0.5 tabular-nums">
+                      {formatPkgMeta(comp)}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-12 border-t border-b border-outline text-[14px] text-on-surface-variant">
+              Components will appear here once published from the catalog.
+            </div>
+          )}
+        </section>
+
+        {/* Archival Category Index List */}
+        <section className="pb-24">
+          <h2 className="font-label text-[13px] font-medium text-on-surface-variant mb-4">
+            Category index
+          </h2>
+          <div className="border-t border-b border-outline divide-y divide-outline">
+            {categorySummary.map((cat) => (
+              <Link
+                key={cat.name}
+                href={`/components?category=${encodeURIComponent(cat.name)}`}
+                className="flex items-center justify-between py-5 group"
+              >
+                <span className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface group-hover:text-accent transition-colors duration-100">
+                  {cat.displayLabel}
+                </span>
+                <span className="flex items-center gap-6 font-label text-[13px] font-medium text-on-surface-variant tabular-nums">
+                  <span>{String(cat.count).padStart(2, '0')}</span>
+                  <span className="group-hover:text-on-surface transition-colors duration-100">→</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </main>
     </div>
   );
 }

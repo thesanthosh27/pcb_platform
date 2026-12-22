@@ -1003,7 +1003,7 @@ export default function AdminDashboard() {
   });
 
   return (
-    <div className="max-w-5xl mx-auto py-12 px-4 animate-in fade-in duration-500 relative z-10">
+    <div className="max-w-[1440px] mx-auto py-14 px-6 sm:px-12 relative z-10">
       {/* CROP MODAL */}
       {cropTarget && (
         <ImageCropModal
@@ -1019,35 +1019,35 @@ export default function AdminDashboard() {
 
       {/* COMPLETION & GERBER DELIVERY MODAL */}
       {completingReq && (
-        <div className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative my-8">
+        <div className="fixed inset-0 bg-[#141413]/75 z-50 flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="bg-[#FFFFFF] rounded-sm max-w-xl w-full p-6 sm:p-8 border border-[#E6E5E0] relative my-8">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+            <div className="flex items-center justify-between border-b border-[#E6E5E0] pb-4 mb-6">
               <div>
-                <span className="text-xs font-black uppercase tracking-wider text-blue-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100">
+                <span className="text-xs font-medium uppercase tracking-wider text-[#141413] bg-[#FAF9F7] px-3 py-1 rounded-sm border border-[#E6E5E0]">
                   {completionType === 'project' ? '⚡ PCB Project Delivery' : '🧩 Component Fulfillment'}
                 </span>
-                <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-2">
+                <h3 className="text-xl sm:text-2xl font-medium text-[#141413] mt-2">
                   {completionType === 'project' ? 'Deliver Gerber Files & Notify Client' : 'Complete & Send Direct Link'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setCompletingReq(null)}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-lg font-bold transition-colors"
+                className="w-9 h-9 rounded-sm bg-[#FAF9F7] hover:bg-[#F3F2EE] text-[#6E6D68] hover:text-[#141413] flex items-center justify-center text-lg font-medium transition-colors"
               >
                 &times;
               </button>
             </div>
 
             {/* Type Toggle Pills */}
-            <div className="flex bg-slate-100 p-1.5 rounded-2xl mb-6 border border-slate-200">
+            <div className="flex bg-[#FAF9F7] p-1.5 rounded-sm mb-6 border border-[#E6E5E0]">
               <button
                 type="button"
                 onClick={() => setCompletionType('project')}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all ${
-                  completionType === 'project' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                className={`flex-1 py-2 px-3 rounded-sm text-xs font-medium transition-colors ${
+                  completionType === 'project' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'
                 }`}
               >
                 ⚡ PCB Project Design (Gerber ZIP)
@@ -1055,8 +1055,8 @@ export default function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => setCompletionType('component')}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all ${
-                  completionType === 'component' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                className={`flex-1 py-2 px-3 rounded-sm text-xs font-medium transition-colors ${
+                  completionType === 'component' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'
                 }`}
               >
                 🧩 Component (Symbol & Footprint)
@@ -1064,14 +1064,14 @@ export default function AdminDashboard() {
             </div>
 
             {/* Target Client Info */}
-            <div className="bg-slate-50 rounded-2xl p-4 mb-6 border border-slate-100 text-sm space-y-1">
+            <div className="bg-[#FFFFFF] rounded-sm p-4 mb-6 border border-[#E6E5E0] text-sm space-y-1">
               <div className="flex justify-between">
-                <span className="font-semibold text-slate-500">Request:</span>
-                <span className="font-bold text-slate-800">{completingReq.component_name}</span>
+                <span className="font-semibold text-[#6E6D68]">Request:</span>
+                <span className="font-medium text-[#141413]">{completingReq.component_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="font-semibold text-slate-500">Recipient Email:</span>
-                <span className="font-bold text-blue-600">{completingReq.user_email || 'None provided'}</span>
+                <span className="font-semibold text-[#6E6D68]">Recipient Email:</span>
+                <span className="font-medium text-[#141413]">{completingReq.user_email || 'None provided'}</span>
               </div>
             </div>
 
@@ -1081,11 +1081,11 @@ export default function AdminDashboard() {
                 
                 {/* 1. Gerber ZIP Archive Upload */}
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                    Upload Final Gerber Files (.ZIP) <span className="text-red-500">*</span>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#6E6D68] mb-2">
+                    Upload Final Gerber Files (.ZIP) <span className="text-[#BA1A1A]">*</span>
                   </label>
                   
-                  <div className="relative border-2 border-dashed border-slate-300 hover:border-blue-500 bg-slate-50/70 rounded-2xl p-6 text-center transition-all group">
+                  <div className="relative border-2 border-dashed border-[#E6E5E0] hover:border-[#141413] bg-[#FFFFFF] rounded-sm p-6 text-center transition-colors group">
                     <input
                       type="file"
                       accept=".zip,application/zip,application/x-zip-compressed"
@@ -1101,8 +1101,8 @@ export default function AdminDashboard() {
                       <div className="flex items-center justify-center gap-3">
                         <span className="text-3xl">📦</span>
                         <div className="text-left">
-                          <p className="font-bold text-slate-900 text-sm">{gerberFile.name}</p>
-                          <p className="text-xs text-slate-500">{(gerberFile.size / 1024 / 1024).toFixed(2)} MB • Ready to Upload</p>
+                          <p className="font-medium text-[#141413] text-sm">{gerberFile.name}</p>
+                          <p className="text-xs text-[#6E6D68]">{(gerberFile.size / 1024 / 1024).toFixed(2)} MB • Ready to Upload</p>
                         </div>
                         <button
                           type="button"
@@ -1110,7 +1110,7 @@ export default function AdminDashboard() {
                             e.stopPropagation();
                             setGerberFile(null);
                           }}
-                          className="text-xs bg-red-100 hover:bg-red-200 text-red-700 font-bold px-2 py-1 rounded-lg ml-2"
+                          className="text-xs bg-red-100 hover:bg-red-200 text-[#BA1A1A] font-medium px-2 py-1 rounded-sm ml-2"
                         >
                           Remove
                         </button>
@@ -1118,10 +1118,10 @@ export default function AdminDashboard() {
                     ) : (
                       <div>
                         <span className="text-3xl block mb-2">📁</span>
-                        <p className="text-sm font-bold text-slate-700 group-hover:text-blue-600">
+                        <p className="text-sm font-medium text-[#6E6D68] group-hover:text-[#141413]">
                           Click to select Gerber ZIP Archive
                         </p>
-                        <p className="text-xs text-slate-400 mt-1">Accepts .zip with copper, mask, drill, and outline layers</p>
+                        <p className="text-xs text-[#6E6D68] mt-1">Accepts .zip with copper, mask, drill, and outline layers</p>
                       </div>
                     )}
                   </div>
@@ -1129,7 +1129,7 @@ export default function AdminDashboard() {
 
                 {/* 2. Or Enter Hosted Gerber URL */}
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#6E6D68] mb-1.5">
                     Or Existing Gerber URL (Optional if file uploaded)
                   </label>
                   <input
@@ -1137,16 +1137,16 @@ export default function AdminDashboard() {
                     value={gerberUrlInput}
                     onChange={(e) => setGerberUrlInput(e.target.value)}
                     placeholder="https://.../gerber_package.zip"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-4 py-3 text-sm text-[#141413] font-medium focus:ring-2 focus:ring-[#C84628] outline-none"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-[#6E6D68] mt-1">
                     The email button will be named <strong>&quot;Download Gerber Files&quot;</strong> and link directly to this file.
                   </p>
                 </div>
 
                 {/* 3. Manufacturing Specifications */}
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#6E6D68] mb-1.5">
                     Manufacturing &amp; Layer Specifications
                   </label>
                   <textarea
@@ -1154,7 +1154,7 @@ export default function AdminDashboard() {
                     value={manufacturingNotes}
                     onChange={(e) => setManufacturingNotes(e.target.value)}
                     placeholder="2-Layer FR4 1.6mm, 1oz Copper, Green solder mask, White silkscreen, Lead-Free HASL..."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-4 py-3 text-sm text-[#141413] font-medium focus:ring-2 focus:ring-[#C84628] outline-none"
                   ></textarea>
                 </div>
 
@@ -1165,13 +1165,13 @@ export default function AdminDashboard() {
             {completionType === 'component' && (
               <div className="space-y-5 mb-6">
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
-                    Link Published Component in Catalog <span className="text-red-500">*</span>
+                  <label className="block text-xs font-medium uppercase tracking-wider text-[#6E6D68] mb-2">
+                    Link Published Component in Catalog <span className="text-[#BA1A1A]">*</span>
                   </label>
                   <select
                     value={selectedComponentId}
                     onChange={(e) => setSelectedComponentId(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-4 py-3 text-sm text-[#141413] font-medium focus:ring-2 focus:ring-[#C84628] outline-none"
                   >
                     <option value="">-- Auto-detect by Request Name --</option>
                     {components.map((c) => (
@@ -1180,18 +1180,18 @@ export default function AdminDashboard() {
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-slate-400 mt-1.5">
+                  <p className="text-[11px] text-[#6E6D68] mt-1.5">
                     The notification email button will be named <strong>&quot;View Symbol &amp; Footprint&quot;</strong> and will take the user directly to the component detail page.
                   </p>
                 </div>
 
                 {selectedComponentId && (
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800 flex items-center justify-between">
+                  <div className="bg-[#FAF9F7] border border-[#E6E5E0] rounded-sm p-3 text-xs text-[#141413] flex items-center justify-between">
                     <span>✓ Will link directly to: <strong>/components/{selectedComponentId}</strong></span>
                     <Link
                       href={`/components/${selectedComponentId}`}
                       target="_blank"
-                      className="font-black underline hover:text-emerald-950"
+                      className="font-medium underline hover:text-[#141413]"
                     >
                       Preview &rarr;
                     </Link>
@@ -1202,37 +1202,37 @@ export default function AdminDashboard() {
 
             {/* Admin Secret Confirmation */}
             <div className="mb-6">
-              <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
-                Admin Secret Key <span className="text-red-500">*</span>
+              <label className="block text-xs font-medium uppercase tracking-wider text-[#6E6D68] mb-1.5">
+                Admin Secret Key <span className="text-[#BA1A1A]">*</span>
               </label>
               <input
                 type="password"
                 value={adminSecret}
                 onChange={(e) => setAdminSecret(e.target.value)}
                 placeholder="Enter secret key..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-4 py-3 text-sm text-[#141413] font-medium focus:ring-2 focus:ring-[#C84628] outline-none"
               />
             </div>
 
             {/* Status Feedback */}
             {completionError && (
-              <div className="mb-5 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-bold">
+              <div className="mb-5 p-4 rounded-sm bg-[#FAF9F7] border border-[#C84628] text-[#BA1A1A] text-sm font-medium">
                 ⚠️ {completionError}
               </div>
             )}
             {completionSuccess && (
-              <div className="mb-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-bold">
+              <div className="mb-5 p-4 rounded-sm bg-[#FAF9F7] border border-[#E6E5E0] text-[#141413] text-sm font-medium">
                 {completionSuccess}
               </div>
             )}
 
             {/* Actions */}
-            <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
+            <div className="flex gap-3 justify-end pt-4 border-t border-[#E6E5E0]">
               <button
                 type="button"
                 onClick={() => setCompletingReq(null)}
                 disabled={isSubmittingCompletion}
-                className="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+                className="px-5 py-2.5 rounded-sm text-sm font-medium text-[#6E6D68] hover:bg-[#FAF9F7] transition-colors"
               >
                 Cancel
               </button>
@@ -1241,7 +1241,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={handleExecuteCompletion}
                 disabled={isSubmittingCompletion}
-                className="px-6 py-2.5 rounded-xl text-sm font-black text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all shadow-md shadow-blue-500/20 disabled:opacity-60 flex items-center gap-2"
+                className="px-6 py-2.5 rounded-sm text-sm font-medium text-white bg-[#141413] hover:bg-[#141413]/90 transition-colors disabled:opacity-60 flex items-center gap-2"
               >
                 {isSubmittingCompletion ? (
                   <>
@@ -1262,29 +1262,29 @@ export default function AdminDashboard() {
 
       {/* Top Header */}
       <div className="text-center mb-8">
-        <h1 className="text-4xl font-black tracking-tight mb-3 text-slate-900">Admin Control Center</h1>
-        <p className="text-slate-500 font-medium text-lg">Manage components, deliver Gerber files, and dispatch verified client notifications.</p>
+        <h1 className="text-4xl font-medium tracking-tight mb-3 text-[#141413]">Admin Control Center</h1>
+        <p className="text-[#6E6D68] font-medium text-lg">Manage components, deliver Gerber files, and dispatch verified client notifications.</p>
       </div>
 
       {/* Navigation Tabs */}
       <div className="flex justify-center mb-10">
-        <div className="inline-flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
+        <div className="inline-flex bg-[#FAF9F7] p-1.5 rounded-sm border border-[#E6E5E0]">
           <button
             type="button"
             onClick={() => setAdminSection('catalog')}
-            className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all ${adminSection === 'catalog' ? 'bg-white text-slate-900 shadow-md' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`flex items-center gap-2 px-6 py-3 rounded-sm font-medium text-sm transition-colors ${adminSection === 'catalog' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'}`}
           >
             <span>⚡ Component Catalog &amp; Upload</span>
-            <span className="bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-xs font-black">{components.length}</span>
+            <span className="bg-[#F3F2EE] text-[#6E6D68] px-2 py-0.5 rounded-sm text-xs font-medium">{components.length}</span>
           </button>
           <button
             type="button"
             onClick={() => setAdminSection('requests')}
-            className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all ${adminSection === 'requests' ? 'bg-white text-slate-900 shadow-md' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`flex items-center gap-2 px-6 py-3 rounded-sm font-medium text-sm transition-colors ${adminSection === 'requests' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'}`}
           >
             <span>📬 User Requests</span>
             {pendingRequestsCount > 0 && (
-              <span className="bg-amber-500 text-white px-2 py-0.5 rounded-full text-xs font-black animate-pulse">
+              <span className="bg-[#141413] text-white px-2 py-0.5 rounded-sm text-xs font-medium">
                 {pendingRequestsCount} Pending
               </span>
             )}
@@ -1293,7 +1293,7 @@ export default function AdminDashboard() {
       </div>
 
       {message && (
-        <div className={`p-5 rounded-2xl mb-8 font-bold shadow-sm border ${message.includes('Error') ? 'bg-red-50 text-red-600 border-red-100' : 'bg-emerald-50 text-emerald-600 border-emerald-100'}`}>
+        <div className={`p-5 rounded-sm mb-8 font-medium  border ${message.includes('Error') ? 'bg-[#FAF9F7] text-[#BA1A1A] border-[#C84628]' : 'bg-[#FAF9F7] text-[#141413] border-[#E6E5E0]'}`}>
           {message}
         </div>
       )}
@@ -1301,16 +1301,16 @@ export default function AdminDashboard() {
       {/* TAB 1: CATALOG & UPLOAD */}
       {adminSection === 'catalog' && (
         <>
-          <form onSubmit={handleSubmit} className="bg-white border border-slate-200 p-8 md:p-10 rounded-[2.5rem] shadow-xl shadow-slate-200/50 space-y-8 mb-16">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-5">
+          <form onSubmit={handleSubmit} className="bg-[#FFFFFF] border border-[#E6E5E0] p-8 md:p-10 rounded-sm space-y-8 mb-16">
+            <div className="flex items-center justify-between border-b border-[#E6E5E0] pb-5">
               <div>
-                <h2 className="text-2xl font-black text-slate-900">
+                <h2 className="text-2xl font-medium text-[#141413]">
                   {editingComponentId ? '✏️ Edit Component' : '🚀 Deploy New Component'}
                 </h2>
-                <p className="text-slate-400 text-sm mt-0.5">Publish KiCad symbols, footprints, and preview photos.</p>
+                <p className="text-[#6E6D68] text-sm mt-0.5">Publish KiCad symbols, footprints, and preview photos.</p>
               </div>
               {editingComponentId && (
-                <span className="text-xs bg-blue-100 text-blue-700 font-black px-3 py-1.5 rounded-full uppercase tracking-wider">
+                <span className="text-xs bg-[#FAF9F7] text-[#141413] font-medium px-3 py-1.5 rounded-sm uppercase tracking-wider">
                   Editing Mode (ID: {editingComponentId})
                 </span>
               )}
@@ -1318,16 +1318,16 @@ export default function AdminDashboard() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Component Name</label>
-                <input type="text" value={name} onChange={e => setName(e.target.value)} required className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="e.g. ESP32-WROOM-32, CD74HC4067" />
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Component Name</label>
+                <input type="text" value={name} onChange={e => setName(e.target.value)} required className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-4 text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none font-medium transition-colors" placeholder="e.g. ESP32-WROOM-32, CD74HC4067" />
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Category</label>
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Category</label>
                 <select
                   value={category}
                   onChange={e => setCategory(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-bold transition-all"
+                  className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-4 text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none font-medium transition-colors"
                 >
                   {COMPONENT_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -1339,52 +1339,52 @@ export default function AdminDashboard() {
             </div>
 
             {/* ENGINEERING METADATA SECTION */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3">
+            <div className="p-5 sm:p-6 rounded-sm bg-[#FFFFFF] border border-[#E6E5E0] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] pb-3">
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Engineering Metadata</h3>
-                  <p className="text-xs text-slate-500">MPN, manufacturer, mounting style, datasheet, and KiCad compatibility.</p>
+                  <h3 className="text-base font-medium text-[#141413]">Engineering Metadata</h3>
+                  <p className="text-xs text-[#6E6D68]">MPN, manufacturer, mounting style, datasheet, and KiCad compatibility.</p>
                 </div>
-                <label className="inline-flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl cursor-pointer select-none">
+                <label className="inline-flex items-center gap-2 bg-[#FFFFFF] border border-[#E6E5E0] px-3 py-1.5 rounded-sm cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={isVerified}
                     onChange={(e) => setIsVerified(e.target.checked)}
                     className="w-4 h-4 accent-emerald-600 rounded"
                   />
-                  <span className="text-xs font-black text-emerald-700">✓ KiCad Verified</span>
+                  <span className="text-xs font-medium text-[#141413]">✓ KiCad Verified</span>
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">MPN (Part Number)</label>
+                  <label className="block text-xs font-medium text-[#6E6D68] mb-1.5 uppercase tracking-wide">MPN (Part Number)</label>
                   <input
                     type="text"
                     value={mpn}
                     onChange={(e) => setMpn(e.target.value)}
                     placeholder="e.g. CD74HC4067SM96"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2.5 text-sm text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Manufacturer</label>
+                  <label className="block text-xs font-medium text-[#6E6D68] mb-1.5 uppercase tracking-wide">Manufacturer</label>
                   <input
                     type="text"
                     value={manufacturer}
                     onChange={(e) => setManufacturer(e.target.value)}
                     placeholder="e.g. Texas Instruments"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2.5 text-sm text-[#141413] font-medium focus:ring-2 focus:ring-[#C84628] outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Mounting Type</label>
+                  <label className="block text-xs font-medium text-[#6E6D68] mb-1.5 uppercase tracking-wide">Mounting Type</label>
                   <select
                     value={mountingType}
                     onChange={(e) => setMountingType(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2.5 text-sm font-medium text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                   >
                     {MOUNTING_TYPES.map((mt) => (
                       <option key={mt} value={mt}>
@@ -1395,23 +1395,23 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Pin Count</label>
+                  <label className="block text-xs font-medium text-[#6E6D68] mb-1.5 uppercase tracking-wide">Pin Count</label>
                   <input
                     type="number"
                     min={1}
                     value={pinCount}
                     onChange={(e) => setPinCount(e.target.value)}
                     placeholder="e.g. 24"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2.5 text-sm text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">KiCad Version</label>
+                  <label className="block text-xs font-medium text-[#6E6D68] mb-1.5 uppercase tracking-wide">KiCad Version</label>
                   <select
                     value={kicadVersion}
                     onChange={(e) => setKicadVersion(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2.5 text-sm font-medium text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                   >
                     {KICAD_VERSIONS.map((v) => (
                       <option key={v} value={v}>
@@ -1422,44 +1422,44 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Datasheet URL (PDF)</label>
+                  <label className="block text-xs font-medium text-[#6E6D68] mb-1.5 uppercase tracking-wide">Datasheet URL (PDF)</label>
                   <input
                     type="url"
                     value={datasheetUrl}
                     onChange={(e) => setDatasheetUrl(e.target.value)}
                     placeholder="https://www.ti.com/lit/ds/..."
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2.5 text-sm text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                   />
                 </div>
               </div>
             </div>
 
             {/* DYNAMIC TECHNICAL SPECS BUILDER */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-4">
+            <div className="p-5 sm:p-6 rounded-sm bg-[#FFFFFF] border border-[#E6E5E0] space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
-                    Technical Specifications <span className="text-slate-400 font-bold text-xs">(Optional Key-Value JSONB)</span>
+                  <h3 className="text-base font-medium text-[#141413]">
+                    Technical Specifications <span className="text-[#6E6D68] font-medium text-xs">(Optional Key-Value JSONB)</span>
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Shown in the component specification table and side-by-side compare modal.</p>
+                  <p className="text-xs text-[#6E6D68] mt-0.5">Shown in the component specification table and side-by-side compare modal.</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => addSpecDraft('')}
-                  className="px-3.5 py-2 bg-white hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 font-bold rounded-xl text-xs transition-colors whitespace-nowrap self-start sm:self-auto"
+                  className="px-3.5 py-2 bg-[#FFFFFF] hover:bg-[#141413] text-[#141413] hover:text-white border border-[#E6E5E0] font-medium rounded-sm text-xs transition-colors whitespace-nowrap self-start sm:self-auto"
                 >
                   + Add Spec
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-slate-400 mr-1">Quick presets:</span>
+                <span className="text-[11px] font-medium text-[#6E6D68] mr-1">Quick presets:</span>
                 {SPEC_PRESETS.map((preset) => (
                   <button
                     key={preset}
                     type="button"
                     onClick={() => addSpecDraft(preset)}
-                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 text-[11px] font-bold transition-colors"
+                    className="px-2.5 py-1 rounded-sm bg-[#FFFFFF] hover:bg-[#FAF9F7] text-[#6E6D68] hover:text-[#141413] border border-[#E6E5E0] text-[11px] font-medium transition-colors"
                   >
                     + {preset}
                   </button>
@@ -1475,19 +1475,19 @@ export default function AdminDashboard() {
                         value={spec.key}
                         onChange={(e) => updateSpecDraft(spec.localKey, { key: e.target.value })}
                         placeholder="Spec Name (e.g. Supply Voltage)"
-                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="flex-1 bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2 text-xs font-medium text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                       />
                       <input
                         type="text"
                         value={spec.value}
                         onChange={(e) => updateSpecDraft(spec.localKey, { value: e.target.value })}
                         placeholder="Value (e.g. 2V - 6V)"
-                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="flex-1 bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3.5 py-2 text-xs text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => removeSpecDraft(spec.localKey)}
-                        className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-200 text-xs font-bold transition-colors"
+                        className="px-3 py-2 rounded-sm bg-[#FAF9F7] hover:bg-[#991B1B] text-[#BA1A1A] hover:text-white border border-[#C84628] text-xs font-medium transition-colors"
                       >
                         Remove
                       </button>
@@ -1498,25 +1498,25 @@ export default function AdminDashboard() {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Description</label>
-              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={4} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="Detailed description of the component..."></textarea>
+              <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Description</label>
+              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={4} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-4 text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none font-medium transition-colors" placeholder="Detailed description of the component..."></textarea>
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Tags (comma separated)</label>
-              <input type="text" value={tags} onChange={e => setTags(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="Microcontroller, Wi-Fi, SMD" />
+              <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Tags (comma separated)</label>
+              <input type="text" value={tags} onChange={e => setTags(e.target.value)} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-4 text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none font-medium transition-colors" placeholder="Microcontroller, Wi-Fi, SMD" />
             </div>
 
-            <div className="pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="pt-6 border-t border-[#E6E5E0] grid grid-cols-1 md:grid-cols-3 gap-8">
               
               {/* COMPONENT REAL PHOTO */}
               <div className="col-span-1 flex flex-col">
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Component Real Photo (1:1)</label>
-                <div className="relative flex-1 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center overflow-hidden h-48 group hover:border-blue-400 transition-colors cursor-pointer">
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Component Real Photo (1:1)</label>
+                <div className="relative flex-1 bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-48 group hover:border-[#141413] transition-colors cursor-pointer">
                   {componentImage ? (
                     <img src={URL.createObjectURL(componentImage)} className="w-full h-full object-cover" alt="Component" />
                   ) : (
-                    <span className="text-slate-400 font-medium text-sm group-hover:text-blue-500 text-center px-4">
+                    <span className="text-[#6E6D68] font-medium text-sm group-hover:text-[#141413] text-center px-4">
                       {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
                     </span>
                   )}
@@ -1526,12 +1526,12 @@ export default function AdminDashboard() {
 
               {/* SYMBOL PREVIEW */}
               <div className="col-span-1 flex flex-col">
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Symbol Preview (1:1)</label>
-                <div className="relative flex-1 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center overflow-hidden h-48 group hover:border-blue-400 transition-colors cursor-pointer">
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Symbol Preview (1:1)</label>
+                <div className="relative flex-1 bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-48 group hover:border-[#141413] transition-colors cursor-pointer">
                   {symbolPreview ? (
                     <img src={URL.createObjectURL(symbolPreview)} className="w-full h-full object-cover" alt="Symbol" />
                   ) : (
-                    <span className="text-slate-400 font-medium text-sm group-hover:text-blue-500 text-center px-4">
+                    <span className="text-[#6E6D68] font-medium text-sm group-hover:text-[#141413] text-center px-4">
                       {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
                     </span>
                   )}
@@ -1541,12 +1541,12 @@ export default function AdminDashboard() {
 
               {/* FOOTPRINT PREVIEW */}
               <div className="col-span-1 flex flex-col">
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Footprint Preview (1:1)</label>
-                <div className="relative flex-1 bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center overflow-hidden h-48 group hover:border-blue-400 transition-colors cursor-pointer">
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Footprint Preview (1:1)</label>
+                <div className="relative flex-1 bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-48 group hover:border-[#141413] transition-colors cursor-pointer">
                   {footprintPreview ? (
                     <img src={URL.createObjectURL(footprintPreview)} className="w-full h-full object-cover" alt="Footprint" />
                   ) : (
-                    <span className="text-slate-400 font-medium text-sm group-hover:text-blue-500 text-center px-4">
+                    <span className="text-[#6E6D68] font-medium text-sm group-hover:text-[#141413] text-center px-4">
                       {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
                     </span>
                   )}
@@ -1555,20 +1555,20 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="pt-6 border-t border-[#E6E5E0] grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">KiCad Symbol File (.kicad_sym)</label>
-                <input type="file" onChange={e => setSymbolFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition-all cursor-pointer" />
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">KiCad Symbol File (.kicad_sym)</label>
+                <input type="file" onChange={e => setSymbolFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] transition-colors cursor-pointer" />
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">KiCad Footprint File (.kicad_mod)</label>
-                <input type="file" onChange={e => setFootprintFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 transition-all cursor-pointer" />
+                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">KiCad Footprint File (.kicad_mod)</label>
+                <input type="file" onChange={e => setFootprintFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] transition-colors cursor-pointer" />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <label className="block text-sm font-bold text-slate-700 tracking-wide uppercase">3D Model (Optional)</label>
+                  <label className="block text-sm font-medium text-[#6E6D68] tracking-wide uppercase">3D Model (Optional)</label>
                   {existingStepUrl && !clearMainStepFile && (
                     <button
                       type="button"
@@ -1576,7 +1576,7 @@ export default function AdminDashboard() {
                         setStepFile(null);
                         setClearMainStepFile(true);
                       }}
-                      className="text-[10px] font-bold text-red-500 hover:underline"
+                      className="text-[10px] font-medium text-[#BA1A1A] hover:underline"
                     >
                       Remove 3D
                     </button>
@@ -1589,33 +1589,33 @@ export default function AdminDashboard() {
                     setStepFile(e.target.files ? e.target.files[0] : null);
                     setClearMainStepFile(false);
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition-all cursor-pointer"
+                  className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FFFFFF] file:text-[#141413] hover:file:bg-[#FFFFFF] transition-colors cursor-pointer"
                 />
                 {stepFile ? (
-                  <p className="text-[11px] text-indigo-700 font-bold mt-1.5 truncate">Selected: {stepFile.name}</p>
+                  <p className="text-[11px] text-[#141413] font-medium mt-1.5 truncate">Selected: {stepFile.name}</p>
                 ) : existingStepUrl && !clearMainStepFile ? (
-                  <p className="text-[11px] text-slate-500 font-medium mt-1.5 truncate">Current 3D model attached</p>
+                  <p className="text-[11px] text-[#6E6D68] font-medium mt-1.5 truncate">Current 3D model attached</p>
                 ) : (
-                  <p className="text-[11px] text-slate-400 mt-1.5">Accepts .step, .stp, .wrl</p>
+                  <p className="text-[11px] text-[#6E6D68] mt-1.5">Accepts .step, .stp, .wrl</p>
                 )}
               </div>
             </div>
 
             {/* PACKAGE VARIANTS BUILDER (OPTIONAL) */}
-            <div className="pt-6 border-t border-slate-100 space-y-5">
+            <div className="pt-6 border-t border-[#E6E5E0] space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-black text-slate-900">
-                    Package Variants <span className="text-slate-400 font-bold text-sm">(Optional)</span>
+                  <h3 className="text-lg font-medium text-[#141413]">
+                    Package Variants <span className="text-[#6E6D68] font-medium text-sm">(Optional)</span>
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Add multiple IC packages (e.g., <code className="bg-slate-100 px-1 rounded">SSOP</code>, <code className="bg-slate-100 px-1 rounded">SOIC</code>, <code className="bg-slate-100 px-1 rounded">DIP</code>, <code className="bg-slate-100 px-1 rounded">VSOP</code>) under this single component. Leave package symbol fields blank to inherit the main component symbol above.
+                  <p className="text-xs text-[#6E6D68] mt-0.5">
+                    Add multiple IC packages (e.g., <span className="bg-[#FAF9F7] px-1 font-sans">SSOP</span>, <span className="bg-[#FAF9F7] px-1 font-sans">SOIC</span>, <span className="bg-[#FAF9F7] px-1 font-sans">DIP</span>, <span className="bg-[#FAF9F7] px-1 font-sans">VSOP</span>) under this single component. Leave package symbol fields blank to inherit the main component symbol above.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={addPackageDraft}
-                  className="px-4 py-2.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 font-bold rounded-xl text-xs transition-colors whitespace-nowrap self-start sm:self-auto"
+                  className="px-4 py-2.5 bg-[#FAF9F7] hover:bg-[#141413] text-[#141413] hover:text-white border border-[#E6E5E0] font-medium rounded-sm text-xs transition-colors whitespace-nowrap self-start sm:self-auto"
                 >
                   + Add Package
                 </button>
@@ -1636,11 +1636,11 @@ export default function AdminDashboard() {
                     return (
                       <div
                         key={pkg.localKey}
-                        className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-5"
+                        className="p-5 rounded-sm border border-[#E6E5E0] bg-[#FFFFFF] space-y-5"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E6E5E0]">
                           <div className="flex items-center gap-2.5 flex-1">
-                            <span className="text-xs font-black bg-slate-900 text-white px-2.5 py-1 rounded-lg">
+                            <span className="text-xs font-medium bg-[#141413] text-white px-2.5 py-1 rounded-sm">
                               #{idx + 1}
                             </span>
                             <input
@@ -1650,13 +1650,13 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { package_name: e.target.value })
                               }
                               placeholder="Package Name (e.g. DIP-24, SOIC-24, SSOP-24, VSOP-24)"
-                              className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="flex-1 bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-4 py-2.5 text-sm text-[#141413] font-medium focus:ring-2 focus:ring-[#C84628] outline-none"
                             />
                           </div>
                           <button
                             type="button"
                             onClick={() => removePackageDraft(pkg)}
-                            className="px-3.5 py-2 bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-200 rounded-xl text-xs font-bold transition-colors self-start sm:self-auto"
+                            className="px-3.5 py-2 bg-[#FAF9F7] hover:bg-[#991B1B] text-[#BA1A1A] hover:text-white border border-[#C84628] rounded-sm text-xs font-medium transition-colors self-start sm:self-auto"
                           >
                             Remove Package
                           </button>
@@ -1665,13 +1665,13 @@ export default function AdminDashboard() {
                         {/* Package Engineering Fields */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Mounting</label>
+                            <label className="block text-[11px] font-medium text-[#6E6D68] mb-1 uppercase">Mounting</label>
                             <select
                               value={pkg.mounting_type}
                               onChange={(e) =>
                                 updatePackageDraft(pkg.localKey, { mounting_type: e.target.value })
                               }
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3 py-2 text-xs font-medium text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                             >
                               <option value="">Inherit parent</option>
                               {PACKAGE_MOUNTING_TYPES.map((mt) => (
@@ -1683,7 +1683,7 @@ export default function AdminDashboard() {
                           </div>
 
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Pin Count</label>
+                            <label className="block text-[11px] font-medium text-[#6E6D68] mb-1 uppercase">Pin Count</label>
                             <input
                               type="number"
                               min={1}
@@ -1692,12 +1692,12 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { pin_count: e.target.value })
                               }
                               placeholder="e.g. 24"
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3 py-2 text-xs text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Pitch (mm)</label>
+                            <label className="block text-[11px] font-medium text-[#6E6D68] mb-1 uppercase">Pitch (mm)</label>
                             <input
                               type="text"
                               value={pkg.pitch_mm}
@@ -1705,12 +1705,12 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { pitch_mm: e.target.value })
                               }
                               placeholder="e.g. 0.65 mm"
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3 py-2 text-xs text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">Dimensions</label>
+                            <label className="block text-[11px] font-medium text-[#6E6D68] mb-1 uppercase">Dimensions</label>
                             <input
                               type="text"
                               value={pkg.dimensions}
@@ -1718,7 +1718,7 @@ export default function AdminDashboard() {
                                 updatePackageDraft(pkg.localKey, { dimensions: e.target.value })
                               }
                               placeholder="e.g. 8.2 x 5.3 mm"
-                              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                              className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-3 py-2 text-xs text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none"
                             />
                           </div>
                         </div>
@@ -1726,10 +1726,10 @@ export default function AdminDashboard() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           {/* Package Footprint Preview (Crop Supported) */}
                           <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">
+                            <label className="block text-xs font-medium text-[#6E6D68] mb-2 uppercase tracking-wide">
                               Footprint Preview Image (1:1)
                             </label>
-                            <div className="relative bg-white border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center overflow-hidden h-36 group hover:border-blue-400 transition-colors cursor-pointer">
+                            <div className="relative bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-36 group hover:border-[#141413] transition-colors cursor-pointer">
                               {fpPreviewSrc ? (
                                 <img
                                   src={fpPreviewSrc}
@@ -1737,7 +1737,7 @@ export default function AdminDashboard() {
                                   alt={`${pkg.package_name || 'Package'} Footprint`}
                                 />
                               ) : (
-                                <span className="text-slate-400 font-medium text-xs group-hover:text-blue-500 text-center px-4">
+                                <span className="text-[#6E6D68] font-medium text-xs group-hover:text-[#141413] text-center px-4">
                                   Click to Select &amp; Crop
                                 </span>
                               )}
@@ -1758,7 +1758,7 @@ export default function AdminDashboard() {
                           {/* Package Footprint File (.kicad_mod) + Optional 3D Model */}
                           <div className="flex flex-col justify-between gap-4">
                             <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">
+                              <label className="block text-xs font-medium text-[#6E6D68] mb-2 uppercase tracking-wide">
                                 Footprint File (.kicad_mod)
                               </label>
                               <input
@@ -1769,14 +1769,14 @@ export default function AdminDashboard() {
                                     footprintFile: e.target.files ? e.target.files[0] : null,
                                   })
                                 }
-                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-slate-700 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-black file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+                                className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-2.5 text-[#6E6D68] text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] cursor-pointer"
                               />
                               {pkg.footprintFile ? (
-                                <p className="text-[11px] text-emerald-700 font-bold mt-1.5 truncate">
+                                <p className="text-[11px] text-[#141413] font-medium mt-1.5 truncate">
                                   Selected: {pkg.footprintFile.name}
                                 </p>
                               ) : pkg.existing_footprint_file_url ? (
-                                <p className="text-[11px] text-slate-500 font-medium mt-1.5 truncate">
+                                <p className="text-[11px] text-[#6E6D68] font-medium mt-1.5 truncate">
                                   Current file attached (upload new to replace)
                                 </p>
                               ) : null}
@@ -1784,7 +1784,7 @@ export default function AdminDashboard() {
 
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <label className="block text-[11px] font-bold text-slate-600 uppercase">
+                                <label className="block text-[11px] font-medium text-[#6E6D68] uppercase">
                                   3D Model (.step / .stp / .wrl, Optional)
                                 </label>
                                 {(pkg.existing_step_file_url || pkg.stepFile) && !pkg.clearStepFile && (
@@ -1796,7 +1796,7 @@ export default function AdminDashboard() {
                                         clearStepFile: true,
                                       })
                                     }
-                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                    className="text-[10px] font-medium text-[#BA1A1A] hover:underline"
                                   >
                                     Remove
                                   </button>
@@ -1811,18 +1811,18 @@ export default function AdminDashboard() {
                                     clearStepFile: false,
                                   })
                                 }
-                                className="w-full bg-white border border-slate-200 rounded-xl p-2 text-slate-700 text-xs file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-black file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                                className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-2 text-[#6E6D68] text-xs file:mr-3 file:py-1 file:px-3 file:rounded-sm file:border-0 file:text-[11px] file:font-medium file:bg-[#FFFFFF] file:text-[#141413] hover:file:bg-[#FFFFFF] cursor-pointer"
                               />
                               {pkg.stepFile ? (
-                                <p className="text-[10px] text-indigo-700 font-bold mt-1 truncate">
+                                <p className="text-[10px] text-[#141413] font-medium mt-1 truncate">
                                   Selected: {pkg.stepFile.name}
                                 </p>
                               ) : pkg.existing_step_file_url && !pkg.clearStepFile ? (
-                                <p className="text-[10px] text-slate-500 font-medium mt-1 truncate">
+                                <p className="text-[10px] text-[#6E6D68] font-medium mt-1 truncate">
                                   Package 3D model attached
                                 </p>
                               ) : (
-                                <p className="text-[10px] text-slate-400 mt-1">
+                                <p className="text-[10px] text-[#6E6D68] mt-1">
                                   Inherits main 3D model if blank
                                 </p>
                               )}
@@ -1831,14 +1831,14 @@ export default function AdminDashboard() {
                         </div>
 
                         {/* Optional Package-Specific Symbol Override */}
-                        <div className="pt-4 border-t border-slate-200/70">
-                          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-3">
+                        <div className="pt-4 border-t border-[#E6E5E0]">
+                          <p className="text-[11px] font-medium text-[#6E6D68] uppercase tracking-wide mb-3">
                             Optional Symbol Override (Leave blank to inherit the main component symbol)
                           </p>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
                               <div className="flex justify-between items-center mb-1.5">
-                                <label className="block text-[11px] font-bold text-slate-600 uppercase">
+                                <label className="block text-[11px] font-medium text-[#6E6D68] uppercase">
                                   Symbol Preview (Optional)
                                 </label>
                                 {(pkg.existing_symbol_preview_url || pkg.symbolPreviewFile) && !pkg.clearSymbolPreview && (
@@ -1850,13 +1850,13 @@ export default function AdminDashboard() {
                                         clearSymbolPreview: true,
                                       })
                                     }
-                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                    className="text-[10px] font-medium text-[#BA1A1A] hover:underline"
                                   >
                                     Use Shared Symbol
                                   </button>
                                 )}
                               </div>
-                              <div className="relative bg-white border-2 border-dashed border-slate-200 rounded-xl flex items-center justify-center overflow-hidden h-24 group hover:border-blue-400 transition-colors cursor-pointer">
+                              <div className="relative bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-24 group hover:border-[#141413] transition-colors cursor-pointer">
                                 {symPreviewSrc ? (
                                   <img
                                     src={symPreviewSrc}
@@ -1864,7 +1864,7 @@ export default function AdminDashboard() {
                                     alt={`${pkg.package_name || 'Package'} Symbol`}
                                   />
                                 ) : (
-                                  <span className="text-slate-400 font-medium text-xs text-center px-3">
+                                  <span className="text-[#6E6D68] font-medium text-xs text-center px-3">
                                     Inherits main symbol (click to override)
                                   </span>
                                 )}
@@ -1884,7 +1884,7 @@ export default function AdminDashboard() {
 
                             <div>
                               <div className="flex justify-between items-center mb-1.5">
-                                <label className="block text-[11px] font-bold text-slate-600 uppercase">
+                                <label className="block text-[11px] font-medium text-[#6E6D68] uppercase">
                                   Symbol File (.kicad_sym, Optional)
                                 </label>
                                 {(pkg.existing_symbol_file_url || pkg.symbolFile) && !pkg.clearSymbolFile && (
@@ -1896,7 +1896,7 @@ export default function AdminDashboard() {
                                         clearSymbolFile: true,
                                       })
                                     }
-                                    className="text-[10px] font-bold text-red-500 hover:underline"
+                                    className="text-[10px] font-medium text-[#BA1A1A] hover:underline"
                                   >
                                     Use Shared Symbol
                                   </button>
@@ -1911,18 +1911,18 @@ export default function AdminDashboard() {
                                     clearSymbolFile: false,
                                   })
                                 }
-                                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-slate-700 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-black file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                                className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-2.5 text-[#6E6D68] text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] cursor-pointer"
                               />
                               {pkg.symbolFile ? (
-                                <p className="text-[11px] text-blue-700 font-bold mt-1.5 truncate">
+                                <p className="text-[11px] text-[#141413] font-medium mt-1.5 truncate">
                                   Override: {pkg.symbolFile.name}
                                 </p>
                               ) : pkg.existing_symbol_file_url && !pkg.clearSymbolFile ? (
-                                <p className="text-[11px] text-slate-500 font-medium mt-1.5 truncate">
+                                <p className="text-[11px] text-[#6E6D68] font-medium mt-1.5 truncate">
                                   Custom symbol file attached
                                 </p>
                               ) : (
-                                <p className="text-[11px] text-slate-400 mt-1.5">
+                                <p className="text-[11px] text-[#6E6D68] mt-1.5">
                                   Inherits parent component symbol file
                                 </p>
                               )}
@@ -1937,16 +1937,16 @@ export default function AdminDashboard() {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-3 tracking-wide uppercase">Admin Secret Code</label>
-              <input type="password" value={adminSecret} onChange={e => setAdminSecret(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none font-medium transition-all" placeholder="Enter Admin Secret..." />
+              <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Admin Secret Code</label>
+              <input type="password" value={adminSecret} onChange={e => setAdminSecret(e.target.value)} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-4 text-[#141413] focus:ring-2 focus:ring-[#C84628] outline-none font-medium transition-colors" placeholder="Enter Admin Secret..." />
             </div>
 
             <div className="flex gap-4">
-              <button type="submit" disabled={loading} className="flex-1 bg-slate-900 hover:bg-blue-600 text-white font-black py-5 px-8 rounded-2xl transition-all duration-300 shadow-xl shadow-slate-900/10 hover:shadow-blue-600/20 active:scale-95 disabled:opacity-50">
+              <button type="submit" disabled={loading} className="flex-1 bg-[#141413] hover:bg-[#141413]/90 text-white font-medium py-5 px-8 rounded-sm transition-colors disabled:opacity-50">
                 {loading ? 'Publishing Component...' : (editingComponentId ? 'Update Component ✨' : 'Publish Component to Catalog 🚀')}
               </button>
               {editingComponentId && (
-                <button type="button" onClick={resetForm} className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-5 px-8 rounded-2xl transition-all">
+                <button type="button" onClick={resetForm} className="bg-[#FAF9F7] hover:bg-[#F3F2EE] text-[#6E6D68] font-medium py-5 px-8 rounded-sm transition-colors">
                   Cancel Edit
                 </button>
               )}
@@ -1954,21 +1954,21 @@ export default function AdminDashboard() {
           </form>
 
           {/* Catalog List */}
-          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-10 shadow-xl shadow-slate-200/50">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6 pb-6 border-b border-slate-100">
+          <div className="bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-8 md:p-10">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6 pb-6 border-b border-[#E6E5E0]">
               <div>
-                <h2 className="text-2xl font-black text-slate-900">
+                <h2 className="text-2xl font-medium text-[#141413]">
                   Existing Components ({filteredAdminComponents.length}
                   {catalogCategoryFilter !== 'All' ? ` / ${components.length}` : ''})
                 </h2>
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                  <span className="text-xs text-slate-500 font-medium">
+                  <span className="text-xs text-[#6E6D68] font-medium">
                     Next Available ID:
                   </span>
-                  <span className="text-xs font-black px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                  <span className="text-xs font-medium px-2 py-0.5 rounded-sm bg-[#FAF9F7] text-[#141413] border border-[#E6E5E0]">
                     #{getLowestAvailableId(components)}
                   </span>
-                  <span className="text-[11px] text-emerald-700 font-extrabold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  <span className="text-[11px] text-[#141413] font-medium bg-[#FAF9F7] px-2 py-0.5 rounded-sm border border-[#E6E5E0]">
                     Gap-Filling Active ⚡
                   </span>
                 </div>
@@ -1977,7 +1977,7 @@ export default function AdminDashboard() {
                 <select
                   value={catalogCategoryFilter}
                   onChange={(e) => setCatalogCategoryFilter(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="px-3 py-2 bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm text-xs font-medium text-[#6E6D68] focus:ring-2 focus:ring-[#C84628] outline-none"
                   aria-label="Filter components by category"
                 >
                   <option value="All">All Categories ({components.length})</option>
@@ -1996,7 +1996,7 @@ export default function AdminDashboard() {
                   type="button"
                   onClick={handleSyncSequence}
                   disabled={isSyncingSequence}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 border border-slate-200"
+                  className="px-4 py-2 bg-[#FAF9F7] hover:bg-[#F3F2EE] text-[#6E6D68] font-medium rounded-sm text-xs transition-colors flex items-center gap-1.5 border border-[#E6E5E0]"
                   title="Synchronizes Postgres sequence and audits ID gaps"
                 >
                   <span>🔄</span>
@@ -2010,9 +2010,9 @@ export default function AdminDashboard() {
                 const compCategory = normalizeCategory(comp.category);
 
                 return (
-                  <div key={comp.id} className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                  <div key={comp.id} className="p-5 rounded-sm border border-[#E6E5E0] bg-[#FFFFFF] hover:bg-[#FFFFFF] hover:border-[#E6E5E0] transition-colors flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0 flex-1">
-                      <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
+                      <div className="w-16 h-16 rounded-sm bg-[#FFFFFF] border border-[#E6E5E0] overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
                         {comp.component_image_url ? (
                           <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain" />
                         ) : (
@@ -2021,24 +2021,24 @@ export default function AdminDashboard() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-black text-slate-900 text-lg">{comp.name}</h3>
-                          <span className="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-bold">ID: {comp.id}</span>
+                          <h3 className="font-medium text-[#141413] text-lg">{comp.name}</h3>
+                          <span className="text-xs bg-[#F3F2EE] text-[#6E6D68] px-2 py-0.5 rounded-sm font-medium">ID: {comp.id}</span>
                           {compPkgs.length > 0 && (
                             <span
-                              className="text-[11px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-bold"
+                              className="text-[11px] bg-[#FAF9F7] text-[#141413] border border-[#E6E5E0] px-2 py-0.5 rounded-sm font-medium"
                               title={compPkgs.map((p) => p.package_name).join(', ')}
                             >
                               {compPkgs.length} {compPkgs.length === 1 ? 'Package' : 'Packages'} ({compPkgs.map((p) => p.package_name).join(', ')})
                             </span>
                           )}
                         </div>
-                        <p className="text-slate-500 text-sm line-clamp-1 mt-0.5">{comp.description}</p>
+                        <p className="text-[#6E6D68] text-sm line-clamp-1 mt-0.5">{comp.description}</p>
                         <div className="mt-2 flex items-center gap-2 flex-wrap">
-                          <label className="text-[11px] font-bold text-slate-400 uppercase">Category:</label>
+                          <label className="text-[11px] font-medium text-[#6E6D68] uppercase">Category:</label>
                           <select
                             value={compCategory}
                             onChange={(e) => handleQuickCategoryChange(comp, e.target.value)}
-                            className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                            className="bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm px-2.5 py-1 text-xs font-medium text-[#6E6D68] focus:ring-2 focus:ring-[#C84628] outline-none"
                           >
                             {COMPONENT_CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
@@ -2053,19 +2053,19 @@ export default function AdminDashboard() {
                       <Link
                         href={`/components/${comp.id}`}
                         target="_blank"
-                        className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors text-sm"
+                        className="px-4 py-2.5 bg-[#FAF9F7] hover:bg-[#F3F2EE] text-[#6E6D68] font-medium rounded-sm transition-colors text-sm"
                       >
                         View ↗
                       </Link>
                       <button 
                         onClick={() => handleEditComponent(comp)}
-                        className="px-5 py-2.5 bg-blue-100 hover:bg-blue-600 hover:text-white text-blue-700 font-bold rounded-xl transition-colors"
+                        className="px-5 py-2.5 bg-[#FAF9F7] hover:bg-[#141413] hover:text-white text-[#141413] font-medium rounded-sm transition-colors"
                       >
                         Edit
                       </button>
                       <button 
                         onClick={() => handleDeleteComponent(comp)}
-                        className="px-5 py-2.5 bg-red-50 hover:bg-red-500 hover:text-white text-red-600 font-bold rounded-xl transition-colors border border-red-100"
+                        className="px-5 py-2.5 bg-[#FAF9F7] hover:bg-[#991B1B] hover:text-white text-[#BA1A1A] font-medium rounded-sm transition-colors border border-[#C84628]"
                       >
                         Delete
                       </button>
@@ -2073,7 +2073,7 @@ export default function AdminDashboard() {
                   </div>
                 );
               }) : (
-                <p className="text-slate-500 font-medium text-center py-8">
+                <p className="text-[#6E6D68] font-medium text-center py-8">
                   {catalogCategoryFilter === 'All'
                     ? 'No components found in database.'
                     : `No components found in ${catalogCategoryFilter}.`}
@@ -2087,39 +2087,39 @@ export default function AdminDashboard() {
       {/* TAB 2: USER REQUESTS */}
       {adminSection === 'requests' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 bg-[#FFFFFF] p-6 rounded-sm border border-[#E6E5E0]">
             <div>
-              <h2 className="text-2xl font-black text-slate-900">User Requests &amp; Project Fulfillment</h2>
-              <p className="text-slate-500 text-sm mt-1">
+              <h2 className="text-2xl font-medium text-[#141413]">User Requests &amp; Project Fulfillment</h2>
+              <p className="text-[#6E6D68] text-sm mt-1">
                 Deliver Gerber ZIP archives for PCB projects, fulfill component requests with direct links, and manage timeline updates (support:{' '}
                 <a
                   href="mailto:ssquareelectronics2026@gmail.com?subject=Regarding%20PCB%20Component%20Request"
-                  className="text-blue-600 hover:underline font-semibold"
+                  className="text-[#141413] hover:underline font-semibold"
                 >
                   ssquareelectronics2026@gmail.com
                 </a>).
               </p>
             </div>
             
-            <div className="flex gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+            <div className="flex gap-1.5 bg-[#FAF9F7] p-1.5 rounded-sm border border-[#E6E5E0]">
               <button
                 type="button"
                 onClick={() => setRequestFilter('all')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${requestFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`px-3.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${requestFilter === 'all' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'}`}
               >
                 All ({requests.length})
               </button>
               <button
                 type="button"
                 onClick={() => setRequestFilter('pending')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${requestFilter === 'pending' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`px-3.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${requestFilter === 'pending' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'}`}
               >
                 Pending ({requests.filter(r => r.status !== 'Completed').length})
               </button>
               <button
                 type="button"
                 onClick={() => setRequestFilter('completed')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${requestFilter === 'completed' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`px-3.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${requestFilter === 'completed' ? 'bg-[#FFFFFF] text-[#141413] ' : 'text-[#6E6D68] hover:text-[#141413]'}`}
               >
                 Completed ({requests.filter(r => r.status === 'Completed').length})
               </button>
@@ -2136,45 +2136,45 @@ export default function AdminDashboard() {
               return (
                 <div 
                   key={req.id} 
-                  className={`p-6 rounded-3xl border transition-all ${isCompleted ? 'bg-emerald-50/40 border-emerald-200' : 'bg-white border-slate-200 hover:border-blue-300 shadow-sm hover:shadow-md'}`}
+                  className={`p-6 rounded-sm border transition-colors ${isCompleted ? 'bg-[#FAF9F7] border-[#E6E5E0]' : 'bg-[#FFFFFF] border-[#E6E5E0] hover:border-[#141413]'}`}
                 >
                   <div className="flex flex-col sm:flex-row justify-between sm:items-start gap-4 mb-4">
                     <div>
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <h3 className="text-xl font-black text-slate-900">{req.component_name}</h3>
+                        <h3 className="text-xl font-medium text-[#141413]">{req.component_name}</h3>
                         
                         {/* Request Category Badge */}
-                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider ${
+                        <span className={`px-2.5 py-0.5 rounded-sm text-xs font-medium uppercase tracking-wider ${
                           isProj
-                            ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
-                            : 'bg-blue-100 text-blue-800 border border-blue-200'
+                            ? 'bg-[#FFFFFF] text-[#141413] border border-[#E6E5E0]'
+                            : 'bg-[#FAF9F7] text-[#141413] border border-[#E6E5E0]'
                         }`}>
                           {isProj ? '⚡ PCB Project Design' : '🧩 KiCAD Component'}
                         </span>
 
                         {/* Status Badge */}
-                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider ${isCompleted ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'}`}>
+                        <span className={`px-2.5 py-0.5 rounded-sm text-xs font-medium uppercase tracking-wider ${isCompleted ? 'bg-[#FAF9F7] text-[#141413] border border-[#E6E5E0]' : 'bg-[#FAF9F7] text-[#141413] border border-[#E6E5E0]'}`}>
                           {isCompleted ? '✓ Completed' : '⏳ Pending'}
                         </span>
 
                         {isCompleted && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <span className="px-2 py-0.5 rounded-sm text-[10px] font-medium uppercase tracking-wider bg-[#FAF9F7] text-[#141413] border border-[#E6E5E0]">
                             Storage Optimized ⚡
                           </span>
                         )}
                       </div>
                       
                       {req.user_email && (
-                        <div className="flex items-center gap-2 mt-2 text-sm text-slate-600">
-                          <span className="font-semibold text-slate-400">User Email:</span>
-                          <a href={`mailto:${req.user_email}`} className="text-blue-600 hover:underline font-bold">
+                        <div className="flex items-center gap-2 mt-2 text-sm text-[#6E6D68]">
+                          <span className="font-semibold text-[#6E6D68]">User Email:</span>
+                          <a href={`mailto:${req.user_email}`} className="text-[#141413] hover:underline font-medium">
                             {req.user_email}
                           </a>
                         </div>
                       )}
 
                       {req.created_at && (
-                        <div className="text-xs text-slate-400 mt-1">
+                        <div className="text-xs text-[#6E6D68] mt-1">
                           Requested on {new Date(req.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </div>
                       )}
@@ -2183,7 +2183,7 @@ export default function AdminDashboard() {
                     <div className="flex flex-wrap sm:flex-nowrap gap-2">
                       <button
                         onClick={() => handleDateExtension(req)}
-                        className="px-3.5 py-2.5 rounded-xl font-bold text-sm bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 transition-colors border border-amber-200"
+                        className="px-3.5 py-2.5 rounded-sm font-medium text-sm bg-[#FAF9F7] hover:bg-[#141413] hover:text-white text-[#141413] transition-colors border border-[#E6E5E0]"
                         title="Propose date extension / reply to client"
                       >
                         📅 Date Extension
@@ -2192,12 +2192,12 @@ export default function AdminDashboard() {
                       {/* Main Complete / Deliver Action */}
                       <button
                         onClick={() => openCompletionModal(req)}
-                        className={`px-4 py-2.5 rounded-xl font-bold text-sm transition-all shadow-sm active:scale-95 ${
+                        className={`px-4 py-2.5 rounded-sm font-medium text-sm transition-colors ${
                           isCompleted
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            ? 'bg-[#FAF9F7] hover:bg-[#F3F2EE] text-[#6E6D68]'
                             : isProj
-                            ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/20'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
+                            ? 'bg-[#141413] hover:bg-[#141413]/90 text-white'
+                            : 'bg-[#166534] hover:bg-[#14532D] text-white'
                         }`}
                       >
                         {isCompleted
@@ -2208,7 +2208,7 @@ export default function AdminDashboard() {
                       {!isProj && (
                         <button
                           onClick={() => handlePrefillUpload(req)}
-                          className="px-4 py-2.5 rounded-xl font-bold text-sm bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 transition-colors"
+                          className="px-4 py-2.5 rounded-sm font-medium text-sm bg-[#FAF9F7] hover:bg-[#141413] hover:text-white text-[#141413] transition-colors"
                           title="Copy part name into upload form above"
                         >
                           Deploy This Component 🚀
@@ -2217,7 +2217,7 @@ export default function AdminDashboard() {
 
                       <button
                         onClick={() => handleDeleteRequest(req)}
-                        className="px-3.5 py-2.5 rounded-xl font-bold text-sm bg-red-50 hover:bg-red-500 hover:text-white text-red-600 transition-colors border border-red-100"
+                        className="px-3.5 py-2.5 rounded-sm font-medium text-sm bg-[#FAF9F7] hover:bg-[#991B1B] hover:text-white text-[#BA1A1A] transition-colors border border-[#C84628]"
                         title="Delete request"
                       >
                         Delete
@@ -2227,14 +2227,14 @@ export default function AdminDashboard() {
 
                   {/* Attached Gerber Download Pill if completed */}
                   {gerberUrl && (
-                    <div className="mb-3 p-3 bg-emerald-100/70 border border-emerald-300 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="mb-3 p-3 bg-[#FAF9F7] border border-[#E6E5E0] rounded-sm flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <span className="text-xl">📦</span>
                         <div>
-                          <p className="text-xs font-black uppercase text-emerald-900 tracking-wider">
+                          <p className="text-xs font-medium uppercase text-[#141413] tracking-wider">
                             Gerber Manufacturing Package Available
                           </p>
-                          <p className="text-xs text-emerald-800 truncate max-w-sm sm:max-w-md">{gerberUrl}</p>
+                          <p className="text-xs text-[#141413] truncate max-w-sm sm:max-w-md">{gerberUrl}</p>
                         </div>
                       </div>
                       <a
@@ -2242,7 +2242,7 @@ export default function AdminDashboard() {
                         download
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black rounded-xl transition-all shadow-sm flex-shrink-0"
+                        className="px-3.5 py-1.5 bg-[#166534] hover:bg-[#14532D] text-white text-xs font-medium rounded-sm transition-colors flex-shrink-0"
                       >
                         Download Gerber Files (.zip) &darr;
                       </a>
@@ -2251,14 +2251,14 @@ export default function AdminDashboard() {
 
                   {/* Linked Catalog Component Preview */}
                   {!isProj && matchedComp && (
-                    <div className="mb-3 p-2.5 bg-blue-50/70 border border-blue-200 rounded-xl flex items-center justify-between text-xs">
-                      <span className="text-blue-900 font-medium">
+                    <div className="mb-3 p-2.5 bg-[#FAF9F7] border border-[#E6E5E0] rounded-sm flex items-center justify-between text-xs">
+                      <span className="text-[#141413] font-medium">
                         🔗 Linked Component in Catalog: <strong>{matchedComp.name}</strong>
                       </span>
                       <Link
                         href={`/components/${matchedComp.id}`}
                         target="_blank"
-                        className="text-blue-700 hover:text-blue-900 font-bold underline"
+                        className="text-[#141413] hover:text-[#141413] font-medium underline"
                       >
                         View /components/{matchedComp.id} &rarr;
                       </Link>
@@ -2271,7 +2271,7 @@ export default function AdminDashboard() {
                         href={req.component_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 text-sm font-bold text-blue-600 hover:text-blue-800 bg-blue-50/80 hover:bg-blue-100 px-3.5 py-2 rounded-xl border border-blue-200 transition-colors"
+                        className="inline-flex items-center gap-2 text-sm font-medium text-[#141413] hover:text-[#141413] bg-[#FAF9F7] hover:bg-[#FAF9F7] px-3.5 py-2 rounded-sm border border-[#E6E5E0] transition-colors"
                       >
                         <span>🔗 Reference Link:</span>
                         <span className="underline truncate max-w-md">{req.component_link}</span>
@@ -2281,7 +2281,7 @@ export default function AdminDashboard() {
                   )}
 
                   {req.description && (
-                    <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-100 text-slate-700 text-sm whitespace-pre-wrap mb-3 font-medium">
+                    <div className="bg-[#FFFFFF] p-4 rounded-sm border border-[#E6E5E0] text-[#6E6D68] text-sm whitespace-pre-wrap mb-3 font-medium">
                       {req.description}
                     </div>
                   )}
@@ -2292,7 +2292,7 @@ export default function AdminDashboard() {
                         href={req.file_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100 transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#141413] hover:text-[#141413] bg-[#FAF9F7] px-3 py-1.5 rounded-sm border border-[#E6E5E0] transition-colors"
                       >
                         📎 View / Download User Attachment
                       </a>
@@ -2301,8 +2301,8 @@ export default function AdminDashboard() {
                 </div>
               );
             }) : (
-              <div className="bg-white p-12 text-center rounded-3xl border border-slate-200">
-                <p className="text-slate-400 font-medium">No component requests matching the selected filter.</p>
+              <div className="bg-[#FFFFFF] p-12 text-center rounded-sm border border-[#E6E5E0]">
+                <p className="text-[#6E6D68] font-medium">No component requests matching the selected filter.</p>
               </div>
             )}
           </div>

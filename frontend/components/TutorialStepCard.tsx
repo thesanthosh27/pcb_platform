@@ -1,5 +1,5 @@
 'use client';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 
 interface TutorialStepProps {
@@ -15,60 +15,51 @@ interface TutorialStepProps {
 }
 
 export default function TutorialStepCard({ item, index }: TutorialStepProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-50px' }}
-      transition={{ duration: 0.5, delay: Math.min(index * 0.05, 0.3), ease: 'easeOut' }}
-      whileHover={{ y: -4, transition: { duration: 0.2 } }}
-      className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm hover:shadow-xl hover:shadow-slate-200/60 transition-shadow duration-300"
+    <motion.section
+      initial={prefersReducedMotion ? undefined : { opacity: 0, y: 12 }}
+      whileInView={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-40px' }}
+      transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.18), ease: [0.22, 1, 0.36, 1] }}
+      className="grid grid-cols-1 lg:grid-cols-[40fr_60fr] gap-8 lg:gap-12 py-12 lg:py-14 items-start"
     >
-      <div className="flex items-start gap-4">
-        <motion.span 
-          whileHover={{ scale: 1.1, rotate: 4 }}
-          className="flex-shrink-0 w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-base flex items-center justify-center shadow-md shadow-blue-600/25 cursor-default"
-        >
-          {item.stepNumber}
-        </motion.span>
-        <div className="flex-1 pt-1.5">
-          <p className="text-base sm:text-lg text-slate-800 font-semibold leading-relaxed">
-            <span className="font-bold text-slate-900">{item.title}: </span>
-            {item.text}
-          </p>
+      <div className="flex flex-col gap-3 lg:pr-6">
+        <span className="font-label text-[13px] font-medium text-on-surface-variant tabular-nums">
+          {String(item.stepNumber).padStart(2, '0')}
+        </span>
+        <h2 className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface">
+          {item.title}
+        </h2>
+        <p className="font-body text-[15px] leading-[22px] text-on-surface-variant text-pretty">
+          {item.text}
+        </p>
 
-          {/* Display step image if present */}
-          {item.image && (
-            <motion.div 
-              whileHover={{ scale: 1.01 }}
-              transition={{ duration: 0.3 }}
-              className="mt-5 rounded-2xl border border-slate-200/90 overflow-hidden bg-slate-50 shadow-inner group"
+        {item.hasFootprintLink && (
+          <div className="pt-3">
+            <Link
+              href="/tutorial/footprint"
+              className="inline-flex items-center justify-center px-5 py-2.5 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
             >
-              <img
-                src={item.image}
-                alt={item.alt || item.title}
-                className="w-full h-auto object-contain max-h-[540px] mx-auto block group-hover:scale-[1.015] transition-transform duration-500 ease-out"
-                loading="lazy"
-              />
-            </motion.div>
-          )}
-
-          {/* Prominent Link to Footprint Tutorial right below Step 9 */}
-          {item.hasFootprintLink && (
-            <div className="mt-6 pt-4 border-t border-slate-100">
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} className="inline-block">
-                <Link
-                  href="/tutorial/footprint"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 transition-all text-base"
-                >
-                  <span>Footprint Tutorial</span>
-                  <span aria-hidden="true">&rarr;</span>
-                </Link>
-              </motion.div>
-            </div>
-          )}
-        </div>
+              Footprint import guide →
+            </Link>
+          </div>
+        )}
       </div>
-    </motion.div>
+
+      {item.image ? (
+        <div className="bg-surface-container rounded-sm overflow-hidden p-6 sm:p-10">
+          <img
+            src={item.image}
+            alt={item.alt || item.title}
+            className="w-full h-auto rounded-sm object-contain max-h-[540px] mx-auto block"
+            loading="lazy"
+          />
+        </div>
+      ) : (
+        <div className="hidden lg:block" aria-hidden="true" />
+      )}
+    </motion.section>
   );
 }

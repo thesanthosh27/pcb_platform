@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import JSZip from 'jszip';
 import CadPreviewInspector from '@/components/CadPreviewInspector';
 import {
   cleanFileSegment,
-  getMountingBadgeClass,
   normalizeCategory,
   normalizeMountingType,
   normalizeSpecs,
@@ -19,6 +19,10 @@ function stripTimestamp(rawName: string): string {
   return decodeURIComponent(rawName.split('?')[0]).replace(/^\d+_/, '');
 }
 
+function formatCategoryLabel(cat: string): string {
+  return cat === 'Integrated Circuits (ICs)' ? 'Integrated Circuits' : cat;
+}
+
 export default function ComponentDetails() {
   const params = useParams();
   const id = params?.id;
@@ -26,19 +30,13 @@ export default function ComponentDetails() {
   const [packages, setPackages] = useState<ComponentPackageRecord[]>([]);
   const [related, setRelated] = useState<ComponentRecord[]>([]);
   const [selectedPackageId, setSelectedPackageId] = useState<string | number | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<'footprint' | 'symbol' | 'photo'>('footprint');
   const [loading, setLoading] = useState(true);
   const [downloadCount, setDownloadCount] = useState<number>(0);
   const [copiedMpn, setCopiedMpn] = useState(false);
   const [bundlingZip, setBundlingZip] = useState(false);
-  const [importAccordionOpen, setImportAccordionOpen] = useState(false);
 
-  // Post-Download Tutorial Popup Modal State
-  const [downloadPopup, setDownloadPopup] = useState<{
-    isOpen: boolean;
-    type: 'symbol' | 'footprint';
-  } | null>(null);
-
-  // Report an Issue Modal State
+  const [downloadPopup, setDownloadPopup] = useState<{ isOpen: boolean; type: 'symbol' | 'footprint' } | null>(null);
   const [issueModalOpen, setIssueModalOpen] = useState(false);
   const [issueType, setIssueType] = useState('Wrong Footprint / Dimensions');
   const [issueDescription, setIssueDescription] = useState('');
@@ -54,22 +52,14 @@ export default function ComponentDetails() {
       }
       try {
         setLoading(true);
-        const { data, error } = await supabase
-          .from('components')
-          .select('*')
-          .eq('id', id)
-          .maybeSingle();
-
-        if (error) {
-          console.error('Supabase error:', error);
-        }
+        const { data, error } = await supabase.from('components').select('*').eq('id', id).maybeSingle();
+        if (error) console.error('Supabase error:', error);
 
         const record = (data as ComponentRecord) || null;
         setComp(record);
         setDownloadCount(Number(record?.download_count || 0));
 
         if (record) {
-          // Fetch package variants gracefully
           try {
             const { data: pkgRows, error: pkgError } = await supabase
               .from('component_packages')
@@ -91,7 +81,6 @@ export default function ComponentDetails() {
             setSelectedPackageId(null);
           }
 
-          // Fetch related components (up to 4 from same category)
           try {
             const targetCat = normalizeCategory(record.category);
             let relQuery = supabase
@@ -100,20 +89,11 @@ export default function ComponentDetails() {
               .neq('id', record.id)
               .order('id', { ascending: false })
               .limit(4);
-
-            if (record.category) {
-              relQuery = relQuery.eq('category', targetCat);
-            }
-
+            if (record.category) relQuery = relQuery.eq('category', targetCat);
             const { data: relRows, error: relErr } = await relQuery;
-            if (!relErr && relRows) {
-              setRelated(relRows as ComponentRecord[]);
-            } else {
-              setRelated([]);
-            }
+            if (!relErr && relRows) setRelated(relRows as ComponentRecord[]);
           } catch (relErr) {
             console.warn('related components fetch note:', relErr);
-            setRelated([]);
           }
         }
       } catch (err) {
@@ -133,32 +113,21 @@ export default function ComponentDetails() {
   const activeSymbolPreviewUrl = activePackage
     ? activePackage.symbol_preview_url || comp?.symbol_preview_url
     : comp?.symbol_preview_url;
-
   const activeSymbolFileUrl = activePackage
     ? activePackage.symbol_file_url || comp?.symbol_file_url
     : comp?.symbol_file_url;
-
   const activeFootprintPreviewUrl = activePackage
     ? activePackage.footprint_preview_url
     : comp?.footprint_preview_url;
-
   const activeFootprintFileUrl = activePackage
     ? activePackage.footprint_file_url
     : comp?.footprint_file_url;
-
   const activeStepFileUrl = activePackage
     ? activePackage.step_file_url || comp?.step_file_url
     : comp?.step_file_url;
 
   const activeMounting = activePackage?.mounting_type || comp?.mounting_type || 'Unspecified';
   const activePinCount = activePackage?.pin_count || comp?.pin_count || null;
-
-  const isUsingSharedSymbol = Boolean(
-    activePackage && !activePackage.symbol_file_url && comp?.symbol_file_url
-  );
-  const isUsingSharedStep = Boolean(
-    activePackage && !activePackage.step_file_url && comp?.step_file_url
-  );
 
   const recordDownload = async () => {
     if (!comp) return;
@@ -167,9 +136,7 @@ export default function ComponentDetails() {
       const { data, error } = await supabase.rpc('increment_component_download', {
         comp_id: Number(comp.id),
       });
-      if (!error && typeof data === 'number') {
-        setDownloadCount(data);
-      }
+      if (!error && typeof data === 'number') setDownloadCount(data);
     } catch (rpcErr) {
       console.warn('increment_component_download RPC note:', rpcErr);
     }
@@ -187,12 +154,8 @@ export default function ComponentDetails() {
     }
   };
 
-  const handleDownload = async (
-    fileUrl: string | null | undefined,
-    type: 'symbol' | 'footprint' | 'step'
-  ) => {
+  const handleDownload = async (fileUrl: string | null | undefined, type: 'symbol' | 'footprint' | 'step') => {
     if (!fileUrl) return;
-
     try {
       const res = await fetch(fileUrl);
       const blob = await res.blob();
@@ -204,9 +167,7 @@ export default function ComponentDetails() {
           ? `${cleanFileSegment(comp?.mpn || comp?.name || 'component')}${pkgSuffix}.kicad_mod`
           : `${cleanFileSegment(comp?.mpn || comp?.name || 'component')}${pkgSuffix}.step`;
 
-      const rawName = fileUrl.split('/').pop() || fallbackName;
-      const cleanName = stripTimestamp(rawName) || fallbackName;
-
+      const cleanName = stripTimestamp(fileUrl.split('/').pop() || fallbackName) || fallbackName;
       const a = document.createElement('a');
       a.href = window.URL.createObjectURL(blob);
       a.download = cleanName;
@@ -220,16 +181,11 @@ export default function ComponentDetails() {
     }
 
     recordDownload();
-
-    if (type === 'symbol' || type === 'footprint') {
-      setDownloadPopup({ isOpen: true, type });
-    }
+    if (type === 'symbol' || type === 'footprint') setDownloadPopup({ isOpen: true, type });
   };
 
   const handleDownloadBundleZip = async () => {
-    if (!comp) return;
-    if (!activeSymbolFileUrl && !activeFootprintFileUrl && !activeStepFileUrl) return;
-
+    if (!comp || (!activeSymbolFileUrl && !activeFootprintFileUrl && !activeStepFileUrl)) return;
     setBundlingZip(true);
     try {
       const zip = new JSZip();
@@ -237,7 +193,6 @@ export default function ComponentDetails() {
       const pkgClean = activePackage ? cleanFileSegment(activePackage.package_name) : '';
       const folderName = pkgClean ? `${mpnClean}_${pkgClean}_KiCad` : `${mpnClean}_KiCad`;
       const bundleFolder = zip.folder(folderName) || zip;
-
       const addedFiles: string[] = [];
 
       const fetchAndAdd = async (url: string | null | undefined, fallbackName: string) => {
@@ -246,8 +201,7 @@ export default function ComponentDetails() {
           const res = await fetch(url);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const blob = await res.blob();
-          const rawName = url.split('/').pop() || fallbackName;
-          const fileName = stripTimestamp(rawName) || fallbackName;
+          const fileName = stripTimestamp(url.split('/').pop() || fallbackName) || fallbackName;
           bundleFolder.file(fileName, blob);
           addedFiles.push(fileName);
         } catch (err) {
@@ -256,53 +210,30 @@ export default function ComponentDetails() {
       };
 
       await fetchAndAdd(activeSymbolFileUrl, `${mpnClean}.kicad_sym`);
-      await fetchAndAdd(
-        activeFootprintFileUrl,
-        `${mpnClean}${pkgClean ? `_${pkgClean}` : ''}.kicad_mod`
-      );
-      await fetchAndAdd(
-        activeStepFileUrl,
-        `${mpnClean}${pkgClean ? `_${pkgClean}` : ''}.step`
-      );
+      await fetchAndAdd(activeFootprintFileUrl, `${mpnClean}${pkgClean ? `_${pkgClean}` : ''}.kicad_mod`);
+      await fetchAndAdd(activeStepFileUrl, `${mpnClean}${pkgClean ? `_${pkgClean}` : ''}.step`);
 
-      // Add formatted README.txt
       const specs = normalizeSpecs(comp.specs);
-      const specLines = Object.entries(specs).map(([k, v]) => `  - ${k}: ${v}`);
       const readmeLines = [
-        '============================================================',
         'S SQUARE ELECTRONICS — KiCad Component Bundle',
-        '============================================================',
+        `Part: ${comp.name}`,
+        `MPN: ${comp.mpn || comp.name}`,
+        `Manufacturer: ${comp.manufacturer || 'N/A'}`,
+        `Category: ${normalizeCategory(comp.category)}`,
+        `Package: ${activePackage ? activePackage.package_name : 'Standard'}`,
+        `Mounting: ${normalizeMountingType(activeMounting)}`,
+        `Pins: ${activePinCount ?? 'N/A'}`,
+        ...(activePackage?.pitch_mm ? [`Pitch: ${activePackage.pitch_mm}`] : []),
+        ...(activePackage?.dimensions ? [`Dimensions: ${activePackage.dimensions}`] : []),
+        `KiCad: ${comp.kicad_version || 'KiCad 8+'}`,
+        ...(comp.datasheet_url ? [`Datasheet: ${comp.datasheet_url}`] : []),
         '',
-        `Part Name      : ${comp.name}`,
-        `MPN            : ${comp.mpn || comp.name}`,
-        `Manufacturer   : ${comp.manufacturer || 'N/A'}`,
-        `Category       : ${normalizeCategory(comp.category)}`,
-        `Package        : ${activePackage ? activePackage.package_name : 'Standard'}`,
-        `Mounting Type  : ${normalizeMountingType(activeMounting)}`,
-        `Pin Count      : ${activePinCount ?? 'N/A'}`,
-        ...(activePackage?.pitch_mm ? [`Pin Pitch      : ${activePackage.pitch_mm}`] : []),
-        ...(activePackage?.dimensions ? [`Dimensions     : ${activePackage.dimensions}`] : []),
-        `KiCad Version  : ${comp.kicad_version || 'KiCad 8+'}`,
-        ...(comp.datasheet_url ? [`Datasheet URL  : ${comp.datasheet_url}`] : []),
+        'Files:',
+        ...addedFiles.map((f) => `- ${f}`),
+        ...(Object.keys(specs).length > 0 ? ['', 'Specifications:', ...Object.entries(specs).map(([k, v]) => `- ${k}: ${v}`)] : []),
         '',
-        'Included Files:',
-        ...(addedFiles.length > 0 ? addedFiles.map((f) => `  - ${f}`) : ['  (No CAD binaries fetched)']),
-        ...(specLines.length > 0 ? ['', 'Technical Specifications:', ...specLines] : []),
-        '',
-        'Quick Import Instructions:',
-        '  1. Symbol (.kicad_sym): Open KiCad Symbol Editor > File > Add Library...',
-        '     and select the .kicad_sym file.',
-        '  2. Footprint (.kicad_mod): Place the .kicad_mod inside a <name>.pretty folder,',
-        '     open Footprint Editor > File > Add Library..., select the .pretty folder,',
-        '     then import & link the footprint in Symbol Properties.',
-        '  3. 3D Model (.step/.stp/.wrl): Attach it inside Footprint Properties > 3D Models.',
-        '',
-        'Full Illustrated Tutorials:',
-        '  - Symbol Guide   : https://pcb-platform.vercel.app/tutorial/symbol',
-        '  - Footprint Guide: https://pcb-platform.vercel.app/tutorial/footprint',
-        '',
+        'Tutorials: https://pcb-platform.vercel.app/tutorial/symbol | /tutorial/footprint',
         'Support: ssquareelectronics2026@gmail.com',
-        'Generated by S SQUARE ELECTRONICS PCB Component Hub',
       ];
       bundleFolder.file('README.txt', readmeLines.join('\r\n'));
 
@@ -318,8 +249,8 @@ export default function ComponentDetails() {
 
       recordDownload();
     } catch (err) {
-      console.error('Bundle ZIP generation error:', err);
-      window.alert('Unable to generate the ZIP bundle right now. Please try the individual download buttons.');
+      console.error('Bundle ZIP error:', err);
+      window.alert('Unable to generate the ZIP bundle right now. Please try the individual downloads.');
     } finally {
       setBundlingZip(false);
     }
@@ -348,10 +279,7 @@ export default function ComponentDetails() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not submit issue report.');
 
-      setIssueFeedback({
-        type: 'success',
-        text: data.message || 'Issue report sent to the S SQUARE ELECTRONICS team.',
-      });
+      setIssueFeedback({ type: 'success', text: data.message || 'Issue report sent.' });
       setIssueDescription('');
       setTimeout(() => {
         setIssueModalOpen(false);
@@ -369,73 +297,87 @@ export default function ComponentDetails() {
 
   if (loading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
-        <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xl font-bold text-slate-600">Loading Component...</p>
-      </div>
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 sm:px-12 pt-10 pb-24">
+        <div className="grid grid-cols-1 lg:grid-cols-[55fr_45fr] gap-12 lg:gap-16">
+          <div className="aspect-[4/3] bg-surface-container rounded-sm" />
+          <div className="space-y-4">
+            <div className="h-10 w-56 bg-surface-container rounded-sm" />
+            <div className="h-4 w-72 bg-surface-container rounded-sm" />
+            <div className="h-12 w-full bg-surface-container rounded-sm mt-8" />
+          </div>
+        </div>
+      </main>
     );
   }
 
   if (!comp) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 text-center px-4">
-        <h2 className="text-2xl font-black text-slate-800">Component Not Found</h2>
-        <p className="text-slate-500">
-          The component you are looking for does not exist or was deleted.
-        </p>
-        <Link
-          href="/components"
-          className="mt-4 px-6 py-2.5 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition"
-        >
-          &larr; Back to Components
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 sm:px-12 py-24 space-y-4">
+        <h1 className="font-headline text-[32px] font-medium tracking-[-0.03em] text-on-surface">
+          Component not found
+        </h1>
+        <Link href="/components" className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface">
+          ← Back to library
         </Link>
-      </div>
+      </main>
     );
   }
 
-  const componentPhoto =
-    comp.component_image_url || comp.symbol_preview_url || comp.footprint_preview_url;
+  const componentPhoto = comp.component_image_url || comp.symbol_preview_url || comp.footprint_preview_url;
   const compCategory = normalizeCategory(comp.category);
   const compMpn = (comp.mpn || comp.name || '').trim();
-  const isVerified = comp.is_verified !== false;
   const customSpecs = normalizeSpecs(comp.specs);
-  const hasAnyBundleAsset = Boolean(
-    activeSymbolFileUrl || activeFootprintFileUrl || activeStepFileUrl
-  );
+  const hasAnyBundleAsset = Boolean(activeSymbolFileUrl || activeFootprintFileUrl || activeStepFileUrl);
 
-  // Combine core engineering attributes + flexible specs JSONB for Specifications Table
+  const metaLine = [
+    comp.manufacturer || null,
+    normalizeMountingType(activeMounting) !== 'Unspecified' ? normalizeMountingType(activeMounting) : null,
+    activePinCount ? `${activePinCount} pins` : null,
+    comp.is_verified !== false ? `${comp.kicad_version || 'KiCad 8+'} verified` : (comp.kicad_version || 'KiCad 8+'),
+    `${downloadCount} downloads`,
+  ].filter(Boolean).join(' · ');
+
+  const bundleCaptionParts = [
+    activeSymbolFileUrl ? '.kicad_sym' : null,
+    activeFootprintFileUrl ? '.kicad_mod' : null,
+    activeStepFileUrl ? '.step' : null,
+  ].filter(Boolean);
+
   const specRows: Array<[string, string]> = [
-    ['Manufacturer Part Number', compMpn],
-    ...(comp.manufacturer ? ([['Manufacturer', comp.manufacturer]] as Array<[string, string]>) : []),
-    ['Category', compCategory],
-    ['Mounting Type', normalizeMountingType(activeMounting)],
-    ...(activePinCount ? ([['Pin Count', String(activePinCount)]] as Array<[string, string]>) : []),
-    ...(activePackage ? ([['Selected Package', activePackage.package_name]] as Array<[string, string]>) : []),
-    ...(activePackage?.pitch_mm ? ([['Pin Pitch', activePackage.pitch_mm]] as Array<[string, string]>) : []),
-    ...(activePackage?.dimensions ? ([['Package Dimensions', activePackage.dimensions]] as Array<[string, string]>) : []),
-    ['KiCad Compatibility', comp.kicad_version || 'KiCad 8+'],
     ...Object.entries(customSpecs),
+    ...(comp.manufacturer ? ([['Manufacturer', comp.manufacturer]] as Array<[string, string]>) : []),
+    ['Category', formatCategoryLabel(compCategory)],
+    ['Mounting', normalizeMountingType(activeMounting)],
+    ...(activePinCount ? ([['Pins', String(activePinCount)]] as Array<[string, string]>) : []),
+    ...(activePackage?.pitch_mm ? ([['Pitch', activePackage.pitch_mm]] as Array<[string, string]>) : []),
+    ...(activePackage?.dimensions ? ([['Dimensions', activePackage.dimensions]] as Array<[string, string]>) : []),
+    ['KiCad version', comp.kicad_version || 'KiCad 8+'],
   ];
 
+  const activeCanvasImage =
+    inspectorTab === 'footprint'
+      ? activeFootprintPreviewUrl
+      : inspectorTab === 'symbol'
+      ? activeSymbolPreviewUrl
+      : componentPhoto;
+
   return (
-    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8 animate-in fade-in duration-500">
-      {/* Breadcrumb */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-500">
-          <Link href="/components" className="text-blue-600 hover:text-blue-800">
-            Components
+    <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 sm:px-12 pt-8 pb-24">
+      {/* Quiet Breadcrumb Row */}
+      <div className="flex items-center justify-between pb-8 gap-4">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-label text-[12px] text-on-surface-variant min-w-0">
+          <Link href="/components" className="hover:text-on-surface transition-colors duration-100">
+            Library
           </Link>
           <span>/</span>
           <Link
             href={`/components?category=${encodeURIComponent(compCategory)}`}
-            className="hover:text-slate-800"
+            className="hover:text-on-surface transition-colors duration-100 truncate"
           >
-            {compCategory}
+            {formatCategoryLabel(compCategory)}
           </Link>
           <span>/</span>
-          <span className="text-slate-800 font-bold truncate max-w-[180px] sm:max-w-none">
-            {compMpn}
-          </span>
+          <span className="text-on-surface truncate">{compMpn}</span>
         </nav>
 
         <button
@@ -444,509 +386,304 @@ export default function ComponentDetails() {
             setIssueFeedback(null);
             setIssueModalOpen(true);
           }}
-          className="text-xs font-bold text-slate-500 hover:text-red-600 bg-white border border-slate-200 hover:border-red-200 px-3 py-1.5 rounded-xl transition-colors"
+          className="font-label text-[12px] text-on-surface-variant hover:text-on-surface transition-colors duration-100 whitespace-nowrap"
         >
-          ⚠ Report an Issue
+          Report an issue
         </button>
       </div>
 
-      {/* Header Strip */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="space-y-2.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {isVerified && (
-              <span className="text-[11px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                ✓ KiCad Verified
-              </span>
-            )}
-            <span className="text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-full">
-              {compCategory}
-            </span>
-            {normalizeMountingType(activeMounting) !== 'Unspecified' && (
-              <span
-                className={`text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${getMountingBadgeClass(
-                  activeMounting
-                )}`}
-              >
-                {normalizeMountingType(activeMounting)}
-              </span>
-            )}
-            {activePinCount && (
-              <span className="text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-full">
-                {activePinCount} Pins
-              </span>
-            )}
-            <span className="text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-100 px-2.5 py-0.5 rounded-full">
-              {comp.kicad_version || 'KiCad 8+'}
-            </span>
-          </div>
+      {/* 55/45 2-Column Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-[55fr_45fr] gap-12 lg:gap-16 items-start">
+        {/* Left Column: CAD Preview Stage & Available Packages */}
+        <div>
+          <CadPreviewInspector
+            imageUrl={activeCanvasImage}
+            alt={`${comp.name} ${inspectorTab}`}
+            emptyLabel={`No ${inspectorTab} preview`}
+            defaultTheme="light"
+            variant={inspectorTab === 'footprint' ? 'footprint' : 'symbol'}
+            toolbarSlot={
+              <div role="tablist" aria-label="CAD preview mode" className="flex items-center gap-6">
+                {(['footprint', 'symbol', 'photo'] as const).map((tabId) => {
+                  const active = inspectorTab === tabId;
+                  const label = tabId === 'footprint' ? 'Footprint' : tabId === 'symbol' ? 'Symbol' : 'Photo';
+                  return (
+                    <button
+                      key={tabId}
+                      role="tab"
+                      aria-selected={active}
+                      type="button"
+                      onClick={() => setInspectorTab(tabId)}
+                      className={`relative pb-3 font-label text-[14px] font-medium transition-colors duration-100 ${
+                        active ? 'text-on-surface' : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {active && (
+                        <motion.span
+                          layoutId="detail-cad-underline"
+                          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                          className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-on-surface"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            }
+          />
 
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              {comp.name}
+          {/* Available Packages Table */}
+          {packages.length > 0 && (
+            <section className="mt-10">
+              <h2 className="font-title text-[18px] font-medium leading-[24px] tracking-[-0.01em] text-on-surface mb-4">
+                Available packages
+              </h2>
+              <div className="w-full overflow-x-auto">
+                <table className="w-full border-collapse text-left min-w-[460px]">
+                  <thead>
+                    <tr className="border-b border-outline">
+                      <th scope="col" className="py-3 pr-4 font-label text-[12px] font-normal text-on-surface-variant">Package</th>
+                      <th scope="col" className="py-3 px-4 font-label text-[12px] font-normal text-on-surface-variant">Mounting</th>
+                      <th scope="col" className="py-3 px-4 font-label text-[12px] font-normal text-on-surface-variant">Pins</th>
+                      <th scope="col" className="py-3 px-4 font-label text-[12px] font-normal text-on-surface-variant">Pitch</th>
+                      <th scope="col" className="py-3 pl-4 font-label text-[12px] font-normal text-on-surface-variant">Dimensions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline">
+                    {packages.map((pkg) => {
+                      const isSelected = String(pkg.id) === String(activePackage?.id);
+                      return (
+                        <tr
+                          key={pkg.id}
+                          onClick={() => {
+                            setSelectedPackageId(pkg.id);
+                            setInspectorTab('footprint');
+                          }}
+                          className={`cursor-pointer transition-colors duration-100 ${
+                            isSelected ? 'bg-surface-container-low' : 'hover:bg-surface-container-low'
+                          }`}
+                        >
+                          <td className="py-3.5 pr-4 font-label text-[13px] font-medium text-on-surface">
+                            {pkg.package_name}
+                          </td>
+                          <td className="py-3.5 px-4 font-body text-[14px] text-on-surface-variant">
+                            {pkg.mounting_type || normalizeMountingType(comp.mounting_type)}
+                          </td>
+                          <td className="py-3.5 px-4 font-body text-[14px] text-on-surface tabular-nums">
+                            {pkg.pin_count ?? comp.pin_count ?? '—'}
+                          </td>
+                          <td className="py-3.5 px-4 font-body text-[14px] text-on-surface-variant tabular-nums">
+                            {pkg.pitch_mm || '—'}
+                          </td>
+                          <td className="py-3.5 pl-4 font-body text-[14px] text-on-surface-variant tabular-nums">
+                            {pkg.dimensions || '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Right Column: Metadata, Package Selector, Downloads, Specs */}
+        <div className="flex flex-col">
+          <div className="flex items-center gap-3">
+            <h1 className="font-headline text-[32px] sm:text-[36px] font-medium leading-[38px] tracking-[-0.03em] text-on-surface">
+              {compMpn}
             </h1>
             <button
               type="button"
               onClick={handleCopyMpn}
-              title="Click to copy Manufacturer Part Number"
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold bg-slate-100 hover:bg-blue-50 text-slate-800 hover:text-blue-700 border border-slate-200 hover:border-blue-200 px-2.5 py-1 rounded-lg transition-colors"
+              aria-label="Copy part number"
+              title={copiedMpn ? 'Copied' : 'Copy part number'}
+              className="inline-flex items-center justify-center w-8 h-8 text-on-surface-variant hover:text-on-surface rounded-sm transition-colors duration-100"
             >
-              <span>{compMpn}</span>
-              <span className="text-[11px]">{copiedMpn ? '✓ Copied' : 'Copy'}</span>
+              {copiedMpn ? (
+                <span className="text-[11px] font-medium text-accent">✓</span>
+              ) : (
+                <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+                  <rect x="9" y="9" width="13" height="13" rx="1" />
+                  <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+                </svg>
+              )}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-slate-500 font-medium">
-            {comp.manufacturer && (
-              <span>
-                Manufacturer: <strong className="text-slate-800">{comp.manufacturer}</strong>
-              </span>
-            )}
-            <span>
-              ID: <strong className="text-slate-800">#{comp.id}</strong>
-            </span>
-            <span>
-              Downloads: <strong className="text-slate-800">{downloadCount}</strong>
-            </span>
-          </div>
-        </div>
+          <p className="font-label text-[13px] font-medium text-on-surface-variant mt-2 tabular-nums">
+            {metaLine}
+          </p>
 
-        <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
-          {comp.datasheet_url && (
-            <a
-              href={comp.datasheet_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-sm transition-colors inline-flex items-center gap-1.5"
-            >
-              <span>View Datasheet (PDF)</span>
-              <span>↗</span>
-            </a>
+          {comp.description && (
+            <p className="font-body text-[14px] leading-[20px] text-on-surface-variant mt-3 text-pretty">
+              {comp.description}
+            </p>
           )}
 
-          <button
-            type="button"
-            onClick={handleDownloadBundleZip}
-            disabled={!hasAnyBundleAsset || bundlingZip}
-            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-black text-sm shadow-lg shadow-blue-600/20 transition-all inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {bundlingZip ? (
-              <>
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Bundling ZIP...</span>
-              </>
-            ) : (
-              <>
-                <span>Download KiCad Bundle (.zip)</span>
-                <span>&darr;</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Split Section */}
-      <div className="flex flex-col xl:flex-row gap-8 items-start">
-        {/* LEFT COLUMN: Hardware Photo, Description, Tags */}
-        <div className="w-full xl:w-1/3 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center justify-center h-64">
-            {componentPhoto ? (
-              <img
-                src={componentPhoto}
-                alt={comp.name}
-                className="max-h-full max-w-full object-contain mix-blend-multiply"
-              />
-            ) : (
-              <p className="text-slate-400 font-medium">No Hardware Photo</p>
-            )}
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
-            <h2 className="text-xs font-black uppercase tracking-wider text-slate-500">
-              Overview
-            </h2>
-            <p className="text-slate-600 leading-relaxed text-sm">
-              {comp.description ||
-                'Verified KiCad schematic symbol and PCB footprint available for free download.'}
-            </p>
-            {comp.tags && (
-              <div className="flex flex-wrap gap-1.5 pt-2">
-                {comp.tags
-                  .split(',')
-                  .filter((t) => t.trim())
-                  .map((tag: string, index: number) => (
-                    <Link
-                      key={index}
-                      href={`/components?search=${encodeURIComponent(tag.trim())}`}
-                      className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-md text-[11px] font-bold border border-blue-100 transition-colors"
-                    >
-                      {tag.trim()}
-                    </Link>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          {/* Technical Specifications Table */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="bg-slate-50 border-b border-slate-200 px-5 py-3">
-              <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
-                Technical Specifications
-              </h2>
-            </div>
-            <table className="w-full text-xs">
-              <tbody className="divide-y divide-slate-100">
-                {specRows.map(([key, value]) => (
-                  <tr key={key} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 px-4 font-bold text-slate-500 w-[45%]">{key}</td>
-                    <td className="py-2.5 px-4 font-semibold text-slate-900 break-words">
-                      {value}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Package Selector Matrix + Interactive CAD Inspectors + Downloads + Import Guide */}
-        <div className="w-full xl:w-2/3 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="bg-slate-50 border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-              <span className="font-bold text-slate-900 border-b-2 border-blue-600 pb-1">
-                Symbol &amp; Footprint Inspector
-              </span>
-              {activePackage && (
-                <span className="text-xs font-bold text-slate-500">
-                  Active Package:{' '}
-                  <strong className="text-blue-700">
-                    {activePackage.package_name}
-                  </strong>
-                </span>
-              )}
-            </div>
-
-            {/* Package Variant Pills + Engineering Matrix Table */}
-            {packages.length > 0 && (
-              <div className="px-6 pt-5 pb-4 border-b border-slate-100 bg-white space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-500">
-                    Select Package ({packages.length})
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {packages.map((pkg) => {
-                      const isSelected = String(pkg.id) === String(activePackage?.id);
-                      return (
-                        <button
-                          key={pkg.id}
-                          type="button"
-                          onClick={() => setSelectedPackageId(pkg.id)}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                            isSelected
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/20'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200'
-                          }`}
-                        >
-                          {pkg.package_name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Compact Clickable Package Variant Matrix */}
-                <div className="border border-slate-200 rounded-xl overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs min-w-[520px]">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-black tracking-wider text-slate-500">
-                        <th className="py-2 px-3">Package</th>
-                        <th className="py-2 px-3">Mounting</th>
-                        <th className="py-2 px-3">Pins</th>
-                        <th className="py-2 px-3">Pitch</th>
-                        <th className="py-2 px-3">Dimensions</th>
-                        <th className="py-2 px-3 text-center">3D</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {packages.map((pkg) => {
-                        const isSelected = String(pkg.id) === String(activePackage?.id);
-                        const hasPkg3D = Boolean(pkg.step_file_url || comp.step_file_url);
-                        return (
-                          <tr
-                            key={pkg.id}
-                            onClick={() => setSelectedPackageId(pkg.id)}
-                            className={`cursor-pointer transition-colors ${
-                              isSelected
-                                ? 'bg-blue-50/80 text-blue-900'
-                                : 'hover:bg-slate-50 text-slate-700'
-                            }`}
-                          >
-                            <td className="py-2 px-3 font-black">
-                              <span className="inline-flex items-center gap-1.5">
-                                {isSelected && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-                                )}
-                                {pkg.package_name}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 font-bold">
-                              {pkg.mounting_type || normalizeMountingType(comp.mounting_type)}
-                            </td>
-                            <td className="py-2 px-3">
-                              {pkg.pin_count ?? comp.pin_count ?? '—'}
-                            </td>
-                            <td className="py-2 px-3">{pkg.pitch_mm || '—'}</td>
-                            <td className="py-2 px-3">{pkg.dimensions || '—'}</td>
-                            <td className="py-2 px-3 text-center">
-                              {hasPkg3D ? (
-                                <span className="text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded">
-                                  STEP
-                                </span>
-                              ) : (
-                                <span className="text-slate-300">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Symbol & Footprint Interactive CAD Viewports */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6">
-              {/* Symbol Inspector Box */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden flex flex-col shadow-sm">
-                <div className="bg-white px-4 py-3 border-b border-slate-100 flex justify-between items-center gap-2">
-                  <h3 className="font-bold text-slate-800">Symbol</h3>
-                  {activePackage && (
-                    <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider">
-                      {isUsingSharedSymbol ? 'Shared Symbol' : activePackage.package_name}
-                    </span>
-                  )}
-                </div>
-
-                <CadPreviewInspector
-                  imageUrl={activeSymbolPreviewUrl}
-                  alt={
-                    activePackage
-                      ? `${comp.name} ${activePackage.package_name} Symbol Preview`
-                      : `${comp.name} Symbol Preview`
-                  }
-                  emptyLabel="No Symbol Preview"
-                  defaultTheme="light"
-                  variant="symbol"
-                />
-
-                <div className="p-4 bg-white border-t border-slate-100">
+          {/* Flat Rectangular Package Buttons */}
+          {packages.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 mt-6">
+              {packages.map((pkg) => {
+                const isSelected = String(pkg.id) === String(activePackage?.id);
+                return (
                   <button
+                    key={pkg.id}
                     type="button"
-                    onClick={() => handleDownload(activeSymbolFileUrl, 'symbol')}
-                    disabled={!activeSymbolFileUrl}
-                    className={`block w-full text-center font-bold py-2.5 px-3 text-sm rounded-lg transition-colors border ${
-                      activeSymbolFileUrl
-                        ? 'bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-500 hover:text-white cursor-pointer active:scale-95'
-                        : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                    onClick={() => {
+                      setSelectedPackageId(pkg.id);
+                      setInspectorTab('footprint');
+                    }}
+                    className={`px-4 py-2 rounded-sm font-label text-[13px] font-medium transition-colors duration-100 ${
+                      isSelected
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface text-on-surface border border-outline hover:border-on-surface'
                     }`}
                   >
-                    Download Symbol (.kicad_sym)
+                    {pkg.package_name}
                   </button>
-                </div>
-              </div>
-
-              {/* Footprint Inspector Box */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden flex flex-col shadow-sm">
-                <div className="bg-white px-4 py-3 border-b border-slate-100 flex justify-between items-center gap-2">
-                  <h3 className="font-bold text-slate-800">
-                    Footprint{activePackage ? ` — ${activePackage.package_name}` : ''}
-                  </h3>
-                  <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider">
-                    2D Model
-                  </span>
-                </div>
-
-                <CadPreviewInspector
-                  imageUrl={activeFootprintPreviewUrl}
-                  alt={
-                    activePackage
-                      ? `${comp.name} ${activePackage.package_name} Footprint Preview`
-                      : `${comp.name} Footprint Preview`
-                  }
-                  emptyLabel="No Footprint Preview"
-                  defaultTheme="dark"
-                  variant="footprint"
-                />
-
-                <div className="p-4 bg-white border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => handleDownload(activeFootprintFileUrl, 'footprint')}
-                    disabled={!activeFootprintFileUrl}
-                    className={`block w-full text-center font-bold py-2.5 px-3 text-sm rounded-lg transition-colors border ${
-                      activeFootprintFileUrl
-                        ? 'bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-500 hover:text-white cursor-pointer active:scale-95'
-                        : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
-                    }`}
-                  >
-                    {activePackage
-                      ? `Download ${activePackage.package_name} (.kicad_mod)`
-                      : 'Download Footprint (.kicad_mod)'}
-                  </button>
-                </div>
-              </div>
+                );
+              })}
             </div>
+          )}
 
-            {/* Optional 3D Model (.step / .stp / .wrl) Strip */}
-            {activeStepFileUrl && (
-              <div className="mx-6 mb-6 p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-indigo-900">
-                    3D Mechanical Model Available
-                    {isUsingSharedStep ? ' (Shared Model)' : ''}
-                  </p>
-                  <p className="text-xs text-indigo-700 font-medium mt-0.5">
-                    Ready for KiCad 3D Viewer &amp; enclosure clearance checks
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleDownload(activeStepFileUrl, 'step')}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition-colors whitespace-nowrap"
-                >
-                  Download 3D Model &darr;
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Collapsible "How to import into KiCad" Accordion */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          {/* Primary Download Bundle CTA */}
+          <div className="mt-8">
             <button
               type="button"
-              onClick={() => setImportAccordionOpen((o) => !o)}
-              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+              onClick={handleDownloadBundleZip}
+              disabled={!hasAnyBundleAsset || bundlingZip}
+              className="w-full inline-flex items-center justify-center px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                  How to import into KiCad
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Quick guide for adding `.kicad_sym`, `.kicad_mod`, and 3D `.step` models
-                </p>
-              </div>
-              <span className="text-slate-500 font-black text-sm">
-                {importAccordionOpen ? '▲' : '▼'}
-              </span>
+              {bundlingZip ? 'Preparing bundle...' : 'Download KiCad bundle (.zip)'}
             </button>
-
-            {importAccordionOpen && (
-              <div className="px-6 pb-6 pt-2 border-t border-slate-100 space-y-4 text-xs sm:text-sm text-slate-600">
-                <ol className="list-decimal list-inside space-y-2 leading-relaxed">
-                  <li>
-                    <strong>Symbol (`.kicad_sym`):</strong> Open KiCad Symbol Editor →{' '}
-                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
-                      File &gt; Add Library...
-                    </span>{' '}
-                    and pick the downloaded `.kicad_sym` file.
-                  </li>
-                  <li>
-                    <strong>Footprint (`.kicad_mod`):</strong> Put the `.kicad_mod` inside a{' '}
-                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
-                      &lt;name&gt;.pretty
-                    </span>{' '}
-                    folder, then add it via Footprint Editor →{' '}
-                    <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
-                      File &gt; Add Library...
-                    </span>
-                    .
-                  </li>
-                  <li>
-                    <strong>Link &amp; 3D Model:</strong> Open Symbol Properties to link the footprint, and Footprint Properties → 3D Models to attach the `.step` file.
-                  </li>
-                </ol>
-
-                <div className="flex flex-wrap gap-3 pt-2">
-                  <Link
-                    href="/tutorial/symbol"
-                    target="_blank"
-                    className="px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs transition-colors"
-                  >
-                    Full Symbol Tutorial &rarr;
-                  </Link>
-                  <Link
-                    href="/tutorial/footprint"
-                    target="_blank"
-                    className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition-colors"
-                  >
-                    Full Footprint Tutorial &rarr;
-                  </Link>
-                </div>
-              </div>
+            {bundleCaptionParts.length > 0 && (
+              <p className="font-label text-[12px] text-on-surface-variant text-center mt-2 tabular-nums">
+                Includes {bundleCaptionParts.join(', ')}
+              </p>
             )}
           </div>
+
+          {/* Hairline Individual Download Rows */}
+          <div className="mt-8 border-t border-b border-outline divide-y divide-outline">
+            <button
+              type="button"
+              onClick={() => handleDownload(activeSymbolFileUrl, 'symbol')}
+              disabled={!activeSymbolFileUrl}
+              className="w-full flex items-center justify-between py-3.5 text-left text-on-surface hover:text-accent transition-colors duration-100 disabled:text-outline-variant disabled:cursor-not-allowed"
+            >
+              <span className="font-body text-[14px]">Schematic symbol (.kicad_sym)</span>
+              <span className="font-label text-[13px]">{activeSymbolFileUrl ? '↓' : '—'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDownload(activeFootprintFileUrl, 'footprint')}
+              disabled={!activeFootprintFileUrl}
+              className="w-full flex items-center justify-between py-3.5 text-left text-on-surface hover:text-accent transition-colors duration-100 disabled:text-outline-variant disabled:cursor-not-allowed"
+            >
+              <span className="font-body text-[14px]">
+                PCB footprint (.kicad_mod){activePackage ? ` — ${activePackage.package_name}` : ''}
+              </span>
+              <span className="font-label text-[13px]">{activeFootprintFileUrl ? '↓' : '—'}</span>
+            </button>
+
+            {activeStepFileUrl && (
+              <button
+                type="button"
+                onClick={() => handleDownload(activeStepFileUrl, 'step')}
+                className="w-full flex items-center justify-between py-3.5 text-left text-on-surface hover:text-accent transition-colors duration-100"
+              >
+                <span className="font-body text-[14px]">3D model (.step)</span>
+                <span className="font-label text-[13px]">↓</span>
+              </button>
+            )}
+
+            {comp.datasheet_url && (
+              <a
+                href={comp.datasheet_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-between py-3.5 text-on-surface hover:text-accent transition-colors duration-100"
+              >
+                <span className="font-body text-[14px]">Manufacturer datasheet (PDF)</span>
+                <span className="font-label text-[13px]">↗</span>
+              </a>
+            )}
+          </div>
+
+          {/* 2-Column Hairline Technical Specifications */}
+          <section className="mt-10">
+            <h2 className="font-title text-[15px] font-medium text-on-surface mb-3">
+              Technical specifications
+            </h2>
+            <dl className="border-t border-outline divide-y divide-outline">
+              {specRows.map(([key, value]) => (
+                <div key={key} className="grid grid-cols-2 gap-4 py-3">
+                  <dt className="font-body text-[14px] text-on-surface-variant">{key}</dt>
+                  <dd className="font-body text-[14px] text-on-surface tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          {/* Expandable Import Row */}
+          <details className="mt-6 border-t border-b border-outline py-3.5 group">
+            <summary className="font-label text-[13px] font-medium text-on-surface cursor-pointer list-none flex items-center justify-between">
+              <span>+ How to import into KiCad</span>
+            </summary>
+            <div className="font-body text-[14px] leading-[20px] text-on-surface-variant mt-3 space-y-2">
+              <p>
+                Extract the archive into your project directory, then add the .kicad_sym file via Preferences → Manage Symbol Libraries and the .pretty folder via Manage Footprint Libraries.
+              </p>
+              <div className="flex gap-5 pt-1 font-label text-[13px] font-medium text-on-surface">
+                <Link href="/tutorial/symbol" target="_blank" className="hover:text-accent transition-colors duration-100">
+                  Symbol guide →
+                </Link>
+                <Link href="/tutorial/footprint" target="_blank" className="hover:text-accent transition-colors duration-100">
+                  Footprint guide →
+                </Link>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 
-      {/* Related Components (Same Category, up to 4) */}
+      {/* Related Components */}
       {related.length > 0 && (
-        <section className="pt-6 border-t border-slate-200 space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-black text-slate-900">
-              Related {compCategory}
+        <section className="mt-24 pt-12 border-t border-outline">
+          <div className="flex items-baseline justify-between mb-8">
+            <h2 className="font-headline text-[24px] font-medium tracking-[-0.02em] text-on-surface">
+              Related {formatCategoryLabel(compCategory)}
             </h2>
             <Link
               href={`/components?category=${encodeURIComponent(compCategory)}`}
-              className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-800"
+              className="font-label text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors duration-100"
             >
-              View all in category &rarr;
+              View all →
             </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {related.map((item) => {
-              const thumb =
-                item.component_image_url ||
-                item.symbol_preview_url ||
-                item.footprint_preview_url;
+              const thumb = item.component_image_url || item.symbol_preview_url || item.footprint_preview_url;
               return (
-                <Link
-                  key={item.id}
-                  href={`/components/${item.id}`}
-                  className="bg-white border border-slate-200 hover:border-blue-300 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all group flex flex-col"
-                >
-                  <div className="h-32 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-4">
+                <Link key={item.id} href={`/components/${item.id}`} className="group block">
+                  <div className="aspect-square bg-surface-container rounded-sm flex items-center justify-center p-8 mb-3 overflow-hidden">
                     {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={item.name}
-                        className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
-                      />
+                      <img src={thumb} alt={item.name} className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.03]" />
                     ) : (
-                      <span className="text-xs text-slate-300 font-semibold">No Preview</span>
+                      <span className="text-[12px] text-on-surface-variant">No preview</span>
                     )}
                   </div>
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-2">
-                    <div>
-                      <p className="font-black text-sm text-slate-900 group-hover:text-blue-600 truncate">
-                        {item.mpn || item.name}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                        {item.manufacturer || normalizeCategory(item.category)}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] font-bold">
-                      <span
-                        className={`px-1.5 py-0.5 rounded border ${getMountingBadgeClass(
-                          item.mounting_type
-                        )}`}
-                      >
-                        {normalizeMountingType(item.mounting_type)}
-                      </span>
-                      <span className="text-slate-400">
-                        {item.download_count || 0} DL
-                      </span>
-                    </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-title text-[15px] font-medium text-on-surface group-hover:text-accent transition-colors duration-100 truncate">
+                      {item.mpn || item.name}
+                    </span>
+                    <span className="font-label text-[12px] text-on-surface-variant tabular-nums flex-shrink-0">
+                      {item.download_count || 0} DL
+                    </span>
                   </div>
                 </Link>
               );
@@ -955,62 +692,37 @@ export default function ComponentDetails() {
         </section>
       )}
 
-      {/* Post-Download Tutorial Popup Modal */}
+      {/* Post-Download Tutorial Modal */}
       {downloadPopup && downloadPopup.isOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-primary/80 flex items-center justify-center p-4"
           onClick={() => setDownloadPopup(null)}
         >
-          <div
-            className="bg-white rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl border border-slate-100 text-center relative animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setDownloadPopup(null)}
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-slate-100"
-              aria-label="Close dialog"
-            >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2.5}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-
-            <div className="w-16 h-16 bg-blue-50 border border-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-5 text-2xl shadow-inner">
-              🎉
+          <div className="bg-surface border border-outline rounded-sm p-8 max-w-md w-full space-y-6" onClick={(e) => e.stopPropagation()}>
+            <div className="space-y-2">
+              <h3 className="font-headline text-[24px] font-medium tracking-[-0.02em] text-on-surface">
+                Download started
+              </h3>
+              <p className="font-body text-[14px] text-on-surface-variant leading-relaxed">
+                {downloadPopup.type === 'symbol'
+                  ? 'Follow the symbol import guide to add this .kicad_sym library into KiCad.'
+                  : 'Follow the footprint import guide to add this .kicad_mod file to your KiCad library.'}
+              </p>
             </div>
-
-            <h3 className="text-2xl font-black text-slate-900 tracking-tight mb-2">
-              Thanks for downloading!
-            </h3>
-
-            <p className="text-slate-600 text-base font-medium mb-6 leading-relaxed">
-              {downloadPopup.type === 'symbol'
-                ? 'How to add this symbol in KiCAD?'
-                : 'How to add this PCB footprint in your KiCAD software?'}
-            </p>
-
-            <div className="space-y-3">
+            <div className="flex items-center gap-4">
               <a
                 href={downloadPopup.type === 'symbol' ? '/tutorial/symbol' : '/tutorial/footprint'}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setDownloadPopup(null)}
-                className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-black text-base rounded-xl shadow-lg shadow-blue-600/25 transition-all flex items-center justify-center gap-2 active:scale-95"
+                className="flex-1 py-2.5 px-4 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium text-center hover:opacity-90 transition-opacity"
               >
-                <span>Tutorial</span>
-                <span aria-hidden="true">&rarr;</span>
+                Open tutorial →
               </a>
-
               <button
                 type="button"
                 onClick={() => setDownloadPopup(null)}
-                className="w-full py-2.5 text-slate-400 hover:text-slate-600 text-sm font-semibold transition-colors"
+                className="py-2.5 px-4 font-label text-[13px] text-on-surface-variant hover:text-on-surface"
               >
                 Dismiss
               </button>
@@ -1019,42 +731,27 @@ export default function ComponentDetails() {
         </div>
       )}
 
-      {/* Report an Issue Modal */}
+      {/* Report Issue Modal */}
       {issueModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-primary/80 flex items-center justify-center p-4"
           onClick={() => setIssueModalOpen(false)}
         >
-          <div
-            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-xl font-black text-slate-900">Report a Library Issue</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {compMpn}
-                  {activePackage ? ` · ${activePackage.package_name}` : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIssueModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 text-xl font-bold px-1"
-              >
-                &times;
+          <div className="bg-surface border border-outline rounded-sm max-w-md w-full p-8 space-y-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-baseline justify-between border-b border-outline pb-3">
+              <h3 className="font-title text-[18px] font-medium text-on-surface">Report an issue</h3>
+              <button type="button" onClick={() => setIssueModalOpen(false)} className="font-label text-[13px] text-on-surface-variant hover:text-on-surface">
+                Close
               </button>
             </div>
 
-            <form onSubmit={handleIssueSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
-                  Issue Type
-                </label>
+            <form onSubmit={handleIssueSubmit} className="space-y-5 text-[14px]">
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-[13px] font-medium text-on-surface">Type</span>
                 <select
                   value={issueType}
                   onChange={(e) => setIssueType(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="w-full px-3.5 py-2.5 bg-surface border border-outline rounded-sm text-on-surface focus:outline-none focus:border-accent focus:ring-0"
                 >
                   <option>Wrong Footprint / Dimensions</option>
                   <option>Pinout / Symbol Error</option>
@@ -1063,67 +760,48 @@ export default function ComponentDetails() {
                   <option>Wrong Datasheet / Metadata</option>
                   <option>Other</option>
                 </select>
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
-                  Describe the Issue <span className="text-red-500">*</span>
-                </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-[13px] font-medium text-on-surface">Description</span>
                 <textarea
                   required
                   rows={3}
                   value={issueDescription}
                   onChange={(e) => setIssueDescription(e.target.value)}
-                  placeholder="e.g. Pin 4 and 5 pitch appears to be 0.5mm instead of 0.65mm..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                  placeholder="Describe the discrepancy"
+                  className="w-full px-3.5 py-2.5 bg-surface border border-outline rounded-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-accent focus:ring-0"
                 />
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
-                  Your Email (Optional)
-                </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-[13px] font-medium text-on-surface">Email (optional)</span>
                 <input
                   type="email"
                   value={issueEmail}
                   onChange={(e) => setIssueEmail(e.target.value)}
-                  placeholder="engineer@example.com"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none"
+                  placeholder="engineer@company.com"
+                  className="w-full px-3.5 py-2.5 bg-surface border border-outline rounded-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-accent focus:ring-0"
                 />
-              </div>
+              </label>
 
               {issueFeedback && (
-                <div
-                  className={`p-3 rounded-xl text-xs font-bold border ${
-                    issueFeedback.type === 'error'
-                      ? 'bg-red-50 text-red-700 border-red-200'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  }`}
-                >
+                <p className={`text-[13px] ${issueFeedback.type === 'error' ? 'text-accent' : 'text-on-surface font-medium'}`}>
                   {issueFeedback.text}
-                </div>
+                </p>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIssueModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={issueSubmitting}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-black disabled:opacity-50"
-                >
-                  {issueSubmitting ? 'Sending...' : 'Submit Report'}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={issueSubmitting}
+                className="w-full py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity disabled:opacity-40"
+              >
+                {issueSubmitting ? 'Submitting...' : 'Submit report'}
+              </button>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }
