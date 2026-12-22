@@ -4,7 +4,6 @@ import { supabase } from '@/lib/supabase';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import JSZip from 'jszip';
 import CadPreviewInspector from '@/components/CadPreviewInspector';
 import { RollerText } from '@/components/KineticMotion';
 import {
@@ -35,7 +34,6 @@ export default function ComponentDetails() {
   const [loading, setLoading] = useState(true);
   const [downloadCount, setDownloadCount] = useState<number>(0);
   const [copiedMpn, setCopiedMpn] = useState(false);
-  const [bundlingZip, setBundlingZip] = useState(false);
 
   const [downloadPopup, setDownloadPopup] = useState<{ isOpen: boolean; type: 'symbol' | 'footprint' } | null>(null);
   const [issueModalOpen, setIssueModalOpen] = useState(false);
@@ -185,78 +183,6 @@ export default function ComponentDetails() {
     if (type === 'symbol' || type === 'footprint') setDownloadPopup({ isOpen: true, type });
   };
 
-  const handleDownloadBundleZip = async () => {
-    if (!comp || (!activeSymbolFileUrl && !activeFootprintFileUrl && !activeStepFileUrl)) return;
-    setBundlingZip(true);
-    try {
-      const zip = new JSZip();
-      const mpnClean = cleanFileSegment(comp.mpn || comp.name || 'component');
-      const pkgClean = activePackage ? cleanFileSegment(activePackage.package_name) : '';
-      const folderName = pkgClean ? `${mpnClean}_${pkgClean}_KiCad` : `${mpnClean}_KiCad`;
-      const bundleFolder = zip.folder(folderName) || zip;
-      const addedFiles: string[] = [];
-
-      const fetchAndAdd = async (url: string | null | undefined, fallbackName: string) => {
-        if (!url) return;
-        try {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const blob = await res.blob();
-          const fileName = stripTimestamp(url.split('/').pop() || fallbackName) || fallbackName;
-          bundleFolder.file(fileName, blob);
-          addedFiles.push(fileName);
-        } catch (err) {
-          console.warn(`Could not include ${fallbackName} in bundle:`, err);
-        }
-      };
-
-      await fetchAndAdd(activeSymbolFileUrl, `${mpnClean}.kicad_sym`);
-      await fetchAndAdd(activeFootprintFileUrl, `${mpnClean}${pkgClean ? `_${pkgClean}` : ''}.kicad_mod`);
-      await fetchAndAdd(activeStepFileUrl, `${mpnClean}${pkgClean ? `_${pkgClean}` : ''}.step`);
-
-      const specs = normalizeSpecs(comp.specs);
-      const readmeLines = [
-        'S SQUARE ELECTRONICS — KiCad Component Bundle',
-        `Part: ${comp.name}`,
-        `MPN: ${comp.mpn || comp.name}`,
-        `Manufacturer: ${comp.manufacturer || 'N/A'}`,
-        `Category: ${normalizeCategory(comp.category)}`,
-        `Package: ${activePackage ? activePackage.package_name : 'Standard'}`,
-        `Mounting: ${normalizeMountingType(activeMounting)}`,
-        `Pins: ${activePinCount ?? 'N/A'}`,
-        ...(activePackage?.pitch_mm ? [`Pitch: ${activePackage.pitch_mm}`] : []),
-        ...(activePackage?.dimensions ? [`Dimensions: ${activePackage.dimensions}`] : []),
-        `KiCad: ${comp.kicad_version || 'KiCad 8+'}`,
-        ...(comp.datasheet_url ? [`Datasheet: ${comp.datasheet_url}`] : []),
-        '',
-        'Files:',
-        ...addedFiles.map((f) => `- ${f}`),
-        ...(Object.keys(specs).length > 0 ? ['', 'Specifications:', ...Object.entries(specs).map(([k, v]) => `- ${k}: ${v}`)] : []),
-        '',
-        'Tutorials: https://pcb-platform.vercel.app/tutorial/symbol | /tutorial/footprint',
-        'Support: ssquareelectronics2026@gmail.com',
-      ];
-      bundleFolder.file('README.txt', readmeLines.join('\r\n'));
-
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const zipUrl = window.URL.createObjectURL(zipBlob);
-      const a = document.createElement('a');
-      a.href = zipUrl;
-      a.download = `${folderName}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(zipUrl);
-
-      recordDownload();
-    } catch (err) {
-      console.error('Bundle ZIP error:', err);
-      window.alert('Unable to generate the ZIP bundle right now. Please try the individual downloads.');
-    } finally {
-      setBundlingZip(false);
-    }
-  };
-
   const handleIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!comp) return;
@@ -328,7 +254,6 @@ export default function ComponentDetails() {
   const compCategory = normalizeCategory(comp.category);
   const compMpn = (comp.mpn || comp.name || '').trim();
   const customSpecs = normalizeSpecs(comp.specs);
-  const hasAnyBundleAsset = Boolean(activeSymbolFileUrl || activeFootprintFileUrl || activeStepFileUrl);
 
   const metaLine = [
     comp.manufacturer || null,
@@ -337,12 +262,6 @@ export default function ComponentDetails() {
     comp.is_verified !== false ? `${comp.kicad_version || 'KiCad 8+'} verified` : (comp.kicad_version || 'KiCad 8+'),
     `${downloadCount} downloads`,
   ].filter(Boolean).join(' · ');
-
-  const bundleCaptionParts = [
-    activeSymbolFileUrl ? '.kicad_sym' : null,
-    activeFootprintFileUrl ? '.kicad_mod' : null,
-    activeStepFileUrl ? '.step' : null,
-  ].filter(Boolean);
 
   const specRows: Array<[string, string]> = [
     ...Object.entries(customSpecs),
@@ -557,58 +476,53 @@ export default function ComponentDetails() {
             </div>
           )}
 
-          {/* Primary Download Bundle CTA */}
-          <div className="mt-8">
-            <button
-              type="button"
-              onClick={handleDownloadBundleZip}
-              disabled={!hasAnyBundleAsset || bundlingZip}
-              className="group w-full inline-flex items-center justify-center px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <RollerText>
-                {bundlingZip ? 'Preparing bundle...' : 'Download KiCad bundle (.zip)'}
-              </RollerText>
-            </button>
-            {bundleCaptionParts.length > 0 && (
-              <p className="font-label text-[12px] text-on-surface-variant text-center mt-2 tabular-nums">
-                Includes {bundleCaptionParts.join(', ')}
-              </p>
+          {/* Separate Individual File Downloads (only shown when uploaded) */}
+          <div className="mt-8 space-y-3">
+            {activeSymbolFileUrl && (
+              <button
+                type="button"
+                onClick={() => handleDownload(activeSymbolFileUrl, 'symbol')}
+                className="group w-full flex items-center justify-between px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
+              >
+                <RollerText>Schematic Symbol (.kicad_sym)</RollerText>
+                <span>↓</span>
+              </button>
             )}
-          </div>
 
-          {/* Hairline Individual Download Rows */}
-          <div className="mt-8 border-t border-b border-outline divide-y divide-outline">
-            <button
-              type="button"
-              onClick={() => handleDownload(activeSymbolFileUrl, 'symbol')}
-              disabled={!activeSymbolFileUrl}
-              className="w-full flex items-center justify-between py-3.5 text-left text-on-surface hover:text-accent transition-colors duration-100 disabled:text-outline-variant disabled:cursor-not-allowed"
-            >
-              <span className="font-body text-[14px]">Schematic symbol (.kicad_sym)</span>
-              <span className="font-label text-[13px]">{activeSymbolFileUrl ? '↓' : '—'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleDownload(activeFootprintFileUrl, 'footprint')}
-              disabled={!activeFootprintFileUrl}
-              className="w-full flex items-center justify-between py-3.5 text-left text-on-surface hover:text-accent transition-colors duration-100 disabled:text-outline-variant disabled:cursor-not-allowed"
-            >
-              <span className="font-body text-[14px]">
-                PCB footprint (.kicad_mod){activePackage ? ` — ${activePackage.package_name}` : ''}
-              </span>
-              <span className="font-label text-[13px]">{activeFootprintFileUrl ? '↓' : '—'}</span>
-            </button>
+            {activeFootprintFileUrl && (
+              <button
+                type="button"
+                onClick={() => handleDownload(activeFootprintFileUrl, 'footprint')}
+                className={`group w-full flex items-center justify-between px-5 py-3 rounded-sm font-label text-[14px] font-medium transition-colors duration-100 ${
+                  !activeSymbolFileUrl
+                    ? 'bg-primary text-on-primary hover:opacity-90'
+                    : 'bg-surface text-on-surface border border-outline hover:border-on-surface'
+                }`}
+              >
+                <RollerText>
+                  {activePackage
+                    ? `PCB Footprint (.kicad_mod) — ${activePackage.package_name}`
+                    : 'PCB Footprint (.kicad_mod)'}
+                </RollerText>
+                <span>↓</span>
+              </button>
+            )}
 
             {activeStepFileUrl && (
               <button
                 type="button"
                 onClick={() => handleDownload(activeStepFileUrl, 'step')}
-                className="w-full flex items-center justify-between py-3.5 text-left text-on-surface hover:text-accent transition-colors duration-100"
+                className="group w-full flex items-center justify-between px-5 py-3 bg-surface text-on-surface border border-outline hover:border-on-surface rounded-sm font-label text-[14px] font-medium transition-colors duration-100"
               >
-                <span className="font-body text-[14px]">3D model (.step)</span>
-                <span className="font-label text-[13px]">↓</span>
+                <RollerText>3D Model (.step / .wrl)</RollerText>
+                <span>↓</span>
               </button>
+            )}
+
+            {!activeSymbolFileUrl && !activeFootprintFileUrl && !activeStepFileUrl && (
+              <p className="font-body text-[14px] text-on-surface-variant py-3 border-t border-b border-outline">
+                No downloadable CAD files attached to this package yet.
+              </p>
             )}
 
             {comp.datasheet_url && (
@@ -616,9 +530,9 @@ export default function ComponentDetails() {
                 href={comp.datasheet_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full flex items-center justify-between py-3.5 text-on-surface hover:text-accent transition-colors duration-100"
+                className="w-full flex items-center justify-between py-3.5 mt-2 border-t border-b border-outline text-on-surface hover:text-accent transition-colors duration-100 font-body text-[14px]"
               >
-                <span className="font-body text-[14px]">Manufacturer datasheet (PDF)</span>
+                <span>View Datasheet PDF</span>
                 <span className="font-label text-[13px]">↗</span>
               </a>
             )}

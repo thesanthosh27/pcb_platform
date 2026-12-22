@@ -16,7 +16,10 @@ export const metadata: Metadata = {
   title: 'S Square Electronics — Verified KiCad Component Library',
   description: 'Precision KiCad schematic symbols, IPC-7351 footprints, and 3D STEP models crafted for KiCad 8 and 9.',
   icons: {
-    icon: '/logo.png',
+    icon: [
+      { url: '/logo.svg', type: 'image/svg+xml' },
+      { url: '/logo.png', type: 'image/png', sizes: '512x512' },
+    ],
     apple: '/logo.png',
   },
 };
@@ -67,9 +70,9 @@ export default function RootLayout({
               <div className="sm:col-span-4 flex flex-col gap-2.5">
                 <Link href="/" className="inline-flex items-center gap-2.5 w-fit">
                   <img
-                    src="/logo.png"
+                    src="/logo.svg"
                     alt="S Square Electronics logo"
-                    className="h-7 w-auto object-contain flex-shrink-0"
+                    className="h-7 w-7 object-contain flex-shrink-0"
                   />
                   <span className="font-label text-[13px] font-medium text-on-surface">
                     S Square Electronics

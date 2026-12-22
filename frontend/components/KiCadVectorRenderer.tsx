@@ -173,9 +173,6 @@ function getStrokeWidth(node: SExpr[], fallback: number): number {
   return val > 0 ? val : fallback;
 }
 
-/**
- * Shared fetcher for KiCad S-expression files with automatic CORS fallback proxy.
- */
 export async function fetchKiCadText(fileUrl: string): Promise<string> {
   try {
     const direct = await fetch(fileUrl);
@@ -215,10 +212,6 @@ function chooseSymbolNode(rawText: string, partHint?: string): SExpr[] | null {
   return chosen;
 }
 
-/**
- * Extracts a pin-number -> pin-name map (e.g., { "1": "3V3", "2": "EN" }) from a .kicad_sym file.
- * Skips empty or "~" placeholder names cleanly.
- */
 export function extractPinNameMap(rawSymText: string, partHint?: string): Record<string, string> {
   const map: Record<string, string> = {};
   try {
@@ -267,15 +260,11 @@ interface SymElement {
   length?: number;
 }
 
-interface ParsedVector {
+interface ParsedSymbol {
   viewBox: string;
-  symElements?: SymElement[];
-  fpShapes?: FpShape[];
-  fpPads?: FpPad[];
+  symElements: SymElement[];
   unitWidth: number;
-  padCenterX?: number;
-  padCenterY?: number;
-  pinPitchEstimate?: number;
+  pinPitchEstimate: number;
 }
 
 function estimateMinPitch(coords: Array<[number, number]>): number {
@@ -292,7 +281,7 @@ function estimateMinPitch(coords: Array<[number, number]>): number {
   return Number.isFinite(minD) ? minD : 2.54;
 }
 
-function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null {
+function parseSymbolLib(rawText: string, partHint?: string): ParsedSymbol | null {
   const chosen = chooseSymbolNode(rawText, partHint);
   if (!chosen) return null;
 
@@ -432,7 +421,6 @@ function parseSymbolLib(rawText: string, partHint?: string): ParsedVector | null
 
   const w = Math.max(bbox.maxX - bbox.minX, 4);
   const h = Math.max(bbox.maxY - bbox.minY, 4);
-  // Generous padding so pin names/numbers around vertical or horizontal edges never clip
   const padX = Math.max(w * 0.22, 4.5);
   const padY = Math.max(h * 0.16, 4.5);
 
@@ -478,6 +466,28 @@ interface FpPad {
   drillOval: boolean;
 }
 
+interface FpOuterLabel {
+  key: string;
+  side: 'left' | 'right' | 'top' | 'bottom';
+  text: string;
+  padEdgeX: number;
+  padEdgeY: number;
+  labelX: number;
+  labelY: number;
+  textAnchor: 'start' | 'end' | 'middle';
+  needsLeader: boolean;
+}
+
+interface ParsedFootprint {
+  viewBox: string;
+  fpShapes: FpShape[];
+  fpPads: FpPad[];
+  unitWidth: number;
+  pinPitchEstimate: number;
+  outerLabels: FpOuterLabel[];
+  labelFontSize: number;
+}
+
 function classifyLayer(layerName: string): FpShape['layer'] {
   const lower = layerName.toLowerCase();
   if (lower.includes('silks') || lower.includes('silk')) return 'silk';
@@ -486,12 +496,17 @@ function classifyLayer(layerName: string): FpShape['layer'] {
   return 'other';
 }
 
-function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedVector | null {
+function parseFootprint(
+  rawText: string,
+  showLabels: boolean,
+  pinNameMap?: Record<string, string>
+): ParsedFootprint | null {
   const ast = parseSExpr(rawText);
   const fp = ast.find((n): n is SExpr[] => Array.isArray(n) && (n[0] === 'footprint' || n[0] === 'module'));
   if (!fp) return null;
 
-  const bbox = createBBox();
+  // Combined true outer bounds of ALL pads + silkscreen + fab + courtyard graphics
+  const outerBounds = createBBox();
   const shapes: FpShape[] = [];
   const pads: FpPad[] = [];
 
@@ -506,8 +521,8 @@ function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedV
     const layer = classifyLayer(str(findChild(line, 'layer')?.[1]));
     if (layer === 'other') continue;
     shapes.push({ kind: 'line', layer, x1, y1, x2, y2, strokeWidth: getStrokeWidth(line, 0.12) });
-    expandBBox(bbox, x1, y1);
-    expandBBox(bbox, x2, y2);
+    expandBBox(outerBounds, x1, y1);
+    expandBBox(outerBounds, x2, y2);
   }
 
   for (const rect of findChildren(fp, 'fp_rect')) {
@@ -531,8 +546,8 @@ function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedV
       filled: fillVal === 'solid' || fillVal === 'yes',
       strokeWidth: getStrokeWidth(rect, 0.12),
     });
-    expandBBox(bbox, x1, y1);
-    expandBBox(bbox, x2, y2);
+    expandBBox(outerBounds, x1, y1);
+    expandBBox(outerBounds, x2, y2);
   }
 
   for (const circ of findChildren(fp, 'fp_circle')) {
@@ -554,8 +569,8 @@ function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedV
       filled: fillVal === 'solid' || fillVal === 'yes',
       strokeWidth: getStrokeWidth(circ, 0.12),
     });
-    expandBBox(bbox, cx - r, cy - r);
-    expandBBox(bbox, cx + r, cy + r);
+    expandBBox(outerBounds, cx - r, cy - r);
+    expandBBox(outerBounds, cx + r, cy + r);
   }
 
   for (const arc of findChildren(fp, 'fp_arc')) {
@@ -575,7 +590,7 @@ function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedV
       );
       if (res) {
         shapes.push({ kind: 'arc', layer, d: res.d, strokeWidth: getStrokeWidth(arc, 0.12) });
-        res.points.forEach(([px, py]) => expandBBox(bbox, px, py));
+        res.points.forEach(([px, py]) => expandBBox(outerBounds, px, py));
       }
     }
   }
@@ -591,7 +606,7 @@ function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedV
       .map((xy) => {
         const x = num(xy[1]);
         const y = num(xy[2]);
-        expandBBox(bbox, x, y);
+        expandBBox(outerBounds, x, y);
         return `${x},${y}`;
       })
       .join(' ');
@@ -642,28 +657,168 @@ function parseFootprint(rawText: string, expandForOuterLabels: boolean): ParsedV
     sumX += x;
     sumY += y;
     padCoords.push([x, y]);
-    const halfMax = Math.max(w, h) * 0.55;
-    expandBBox(bbox, x - halfMax, y - halfMax);
-    expandBBox(bbox, x + halfMax, y + halfMax);
+    const rad = (angle * Math.PI) / 180;
+    const effW = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad));
+    const effH = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
+    expandBBox(outerBounds, x - effW / 2, y - effH / 2);
+    expandBBox(outerBounds, x + effW / 2, y + effH / 2);
   }
 
   if (shapes.length === 0 && pads.length === 0) return null;
-  if (!Number.isFinite(bbox.minX)) return null;
+  if (!Number.isFinite(outerBounds.minX)) return null;
 
-  const w = Math.max(bbox.maxX - bbox.minX, 2);
-  const h = Math.max(bbox.maxY - bbox.minY, 2);
-  const maxDim = Math.max(w, h);
-  const padX = expandForOuterLabels ? Math.max(w * 0.34, maxDim * 0.24) : maxDim * 0.14;
-  const padY = expandForOuterLabels ? Math.max(h * 0.24, maxDim * 0.18) : maxDim * 0.14;
+  const boxW = Math.max(outerBounds.maxX - outerBounds.minX, 2);
+  const boxH = Math.max(outerBounds.maxY - outerBounds.minY, 2);
+  const maxDim = Math.max(boxW, boxH);
+  const pitch = estimateMinPitch(padCoords);
+  const labelFontSize = Math.min(Math.max(pitch * 0.44, 0.45), maxDim * 0.036);
+
+  const centerX = pads.length > 0 ? sumX / pads.length : (outerBounds.minX + outerBounds.maxX) / 2;
+  const centerY = pads.length > 0 ? sumY / pads.length : (outerBounds.minY + outerBounds.maxY) / 2;
+
+  const outerLabels: FpOuterLabel[] = [];
+  const labelGap = Math.max(labelFontSize * 1.15, maxDim * 0.045);
+
+  if (showLabels && pads.length > 0) {
+    // Classify every pad with a label into left / right / top / bottom side strictly outside courtyard + silkscreen
+    const buckets: Record<FpOuterLabel['side'], Array<FpOuterLabel & { sortVal: number }>> = {
+      left: [],
+      right: [],
+      top: [],
+      bottom: [],
+    };
+
+    pads.forEach((pad, idx) => {
+      const mappedRaw = pinNameMap?.[pad.number] || '';
+      const pinName = mappedRaw && mappedRaw !== '~' ? mappedRaw : '';
+      const isTinyPad = Math.min(pad.w, pad.h) < 0.72;
+      const text = isTinyPad
+        ? pad.number && pinName
+          ? `${pad.number} · ${pinName}`
+          : pinName || pad.number
+        : pinName;
+
+      if (!text) return;
+
+      const dx = pad.x - centerX;
+      const dy = pad.y - centerY;
+      const isHorizontal = Math.abs(dx) >= Math.abs(dy) * 0.38 || (boxH >= boxW && Math.abs(dx) > boxW * 0.15);
+
+      if (isHorizontal) {
+        const side: 'left' | 'right' = dx >= 0 ? 'right' : 'left';
+        const padEdgeX = side === 'left' ? pad.x - pad.w / 2 : pad.x + pad.w / 2;
+        const targetX = side === 'left' ? outerBounds.minX - labelGap : outerBounds.maxX + labelGap;
+        const distToEdge = Math.abs(targetX - padEdgeX);
+        buckets[side].push({
+          key: `${pad.number}-${idx}`,
+          side,
+          text,
+          padEdgeX,
+          padEdgeY: pad.y,
+          labelX: targetX,
+          labelY: pad.y,
+          textAnchor: side === 'left' ? 'end' : 'start',
+          needsLeader: distToEdge > labelFontSize * 0.85,
+          sortVal: pad.y,
+        });
+      } else {
+        const side: 'top' | 'bottom' = dy >= 0 ? 'bottom' : 'top';
+        const padEdgeY = side === 'top' ? pad.y - pad.h / 2 : pad.y + pad.h / 2;
+        const targetY = side === 'top' ? outerBounds.minY - labelGap : outerBounds.maxY + labelGap;
+        const distToEdge = Math.abs(targetY - padEdgeY);
+        buckets[side].push({
+          key: `${pad.number}-${idx}`,
+          side,
+          text,
+          padEdgeX: pad.x,
+          padEdgeY,
+          labelX: pad.x,
+          labelY: targetY,
+          textAnchor: 'middle',
+          needsLeader: distToEdge > labelFontSize * 0.85,
+          sortVal: pad.x,
+        });
+      }
+    });
+
+    // De-conflict spacing per side so adjacent labels never collide even on dense pitches
+    const minVerticalGap = labelFontSize * 1.18;
+    (['left', 'right'] as const).forEach((side) => {
+      const list = buckets[side].sort((a, b) => a.sortVal - b.sortVal);
+      if (list.length > 1) {
+        // Forward pass push down
+        for (let i = 1; i < list.length; i++) {
+          if (list[i].labelY - list[i - 1].labelY < minVerticalGap) {
+            list[i].labelY = list[i - 1].labelY + minVerticalGap;
+          }
+        }
+        // Recenter shifted stack vertically around original centroid so it stays balanced
+        const origMid = (list[0].sortVal + list[list.length - 1].sortVal) / 2;
+        const newMid = (list[0].labelY + list[list.length - 1].labelY) / 2;
+        const shift = origMid - newMid;
+        list.forEach((item) => {
+          item.labelY += shift;
+          outerLabels.push(item);
+        });
+      } else if (list.length === 1) {
+        outerLabels.push(list[0]);
+      }
+    });
+
+    const minHorizGap = labelFontSize * 3.1;
+    (['top', 'bottom'] as const).forEach((side) => {
+      const list = buckets[side].sort((a, b) => a.sortVal - b.sortVal);
+      if (list.length > 1) {
+        for (let i = 1; i < list.length; i++) {
+          if (list[i].labelX - list[i - 1].labelX < minHorizGap) {
+            list[i].labelX = list[i - 1].labelX + minHorizGap;
+          }
+        }
+        const origMid = (list[0].sortVal + list[list.length - 1].sortVal) / 2;
+        const newMid = (list[0].labelX + list[list.length - 1].labelX) / 2;
+        const shift = origMid - newMid;
+        list.forEach((item) => {
+          item.labelX += shift;
+          outerLabels.push(item);
+        });
+      } else if (list.length === 1) {
+        outerLabels.push(list[0]);
+      }
+    });
+  }
+
+  // Dynamically expand SVG viewBox based on actual estimated label widths/heights on all 4 sides
+  const vb = { ...outerBounds };
+  const charW = labelFontSize * 0.58;
+  for (const lbl of outerLabels) {
+    const estW = lbl.text.length * charW + labelFontSize;
+    if (lbl.side === 'left') {
+      expandBBox(vb, lbl.labelX - estW, lbl.labelY - labelFontSize);
+      expandBBox(vb, lbl.labelX, lbl.labelY + labelFontSize);
+    } else if (lbl.side === 'right') {
+      expandBBox(vb, lbl.labelX + estW, lbl.labelY - labelFontSize);
+      expandBBox(vb, lbl.labelX, lbl.labelY + labelFontSize);
+    } else if (lbl.side === 'top') {
+      expandBBox(vb, lbl.labelX - estW / 2, lbl.labelY - labelFontSize * 1.4);
+      expandBBox(vb, lbl.labelX + estW / 2, lbl.labelY);
+    } else {
+      expandBBox(vb, lbl.labelX - estW / 2, lbl.labelY + labelFontSize * 1.4);
+      expandBBox(vb, lbl.labelX + estW / 2, lbl.labelY);
+    }
+  }
+
+  const finalW = Math.max(vb.maxX - vb.minX, 2);
+  const finalH = Math.max(vb.maxY - vb.minY, 2);
+  const margin = Math.max(finalW, finalH) * 0.06;
 
   return {
-    viewBox: `${bbox.minX - padX} ${bbox.minY - padY} ${w + padX * 2} ${h + padY * 2}`,
+    viewBox: `${vb.minX - margin} ${vb.minY - margin} ${finalW + margin * 2} ${finalH + margin * 2}`,
     fpShapes: shapes,
     fpPads: pads,
     unitWidth: maxDim,
-    padCenterX: pads.length > 0 ? sumX / pads.length : (bbox.minX + bbox.maxX) / 2,
-    padCenterY: pads.length > 0 ? sumY / pads.length : (bbox.minY + bbox.maxY) / 2,
-    pinPitchEstimate: estimateMinPitch(padCoords),
+    pinPitchEstimate: pitch,
+    outerLabels,
+    labelFontSize,
   };
 }
 
@@ -711,24 +866,29 @@ export default function KiCadVectorRenderer({
     };
   }, [fileUrl, onError]);
 
-  const hasPinNames = Boolean(pinNameMap && Object.keys(pinNameMap).length > 0);
-
-  const parsed = useMemo(() => {
-    if (!rawText) return null;
+  const parsedSym = useMemo(() => {
+    if (!rawText || mode !== 'symbol') return null;
     try {
-      return mode === 'symbol'
-        ? parseSymbolLib(rawText, partHint)
-        : parseFootprint(rawText, showLabels && hasPinNames);
+      return parseSymbolLib(rawText, partHint);
     } catch {
       return null;
     }
-  }, [rawText, mode, partHint, showLabels, hasPinNames]);
+  }, [rawText, mode, partHint]);
+
+  const parsedFp = useMemo(() => {
+    if (!rawText || mode !== 'footprint') return null;
+    try {
+      return parseFootprint(rawText, showLabels, pinNameMap);
+    } catch {
+      return null;
+    }
+  }, [rawText, mode, showLabels, pinNameMap]);
 
   useEffect(() => {
-    if (!loading && rawText && !parsed) {
+    if (!loading && rawText && ((mode === 'symbol' && !parsedSym) || (mode === 'footprint' && !parsedFp))) {
       onError();
     }
-  }, [loading, rawText, parsed, onError]);
+  }, [loading, rawText, mode, parsedSym, parsedFp, onError]);
 
   if (loading) {
     return (
@@ -738,15 +898,16 @@ export default function KiCadVectorRenderer({
     );
   }
 
-  if (!parsed) return null;
+  const active = mode === 'symbol' ? parsedSym : parsedFp;
+  if (!active) return null;
 
-  // Symbol Mode Colors
+  // Symbol Colors
   const symStroke = isDark ? '#F3F2EE' : '#141413';
   const symFill = isDark ? '#1F1F1D' : '#F3F2EE';
   const symPinNumColor = '#C84628';
   const symPinNameColor = isDark ? '#F3F2EE' : '#141413';
 
-  // Footprint Mode Colors
+  // Footprint Colors
   const fpSilk = isDark ? '#F3F2EE' : '#141413';
   const fpCourtyard = isDark ? 'rgba(243,242,238,0.22)' : 'rgba(20,20,19,0.24)';
   const fpFab = isDark ? 'rgba(243,242,238,0.14)' : 'rgba(20,20,19,0.14)';
@@ -754,23 +915,22 @@ export default function KiCadVectorRenderer({
   const fpThtRing = isDark ? '#C9B38C' : '#8A7348';
   const fpHole = isDark ? '#141413' : '#FAF9F7';
   const fpOuterLabel = isDark ? '#F3F2EE' : '#141413';
+  const fpLeaderColor = isDark ? '#F3F2EE' : '#141413';
 
-  const baseStroke = Math.max(parsed.unitWidth * 0.0055, 0.08);
-  const pitch = parsed.pinPitchEstimate || 2.54;
-  // Upright legible sizing proportional to pin pitch so adjacent rows never collide
-  const symLabelSize = Math.min(Math.max(pitch * 0.44, 0.85), parsed.unitWidth * 0.042);
-  const fpNameSize = Math.min(Math.max(pitch * 0.42, 0.42), parsed.unitWidth * 0.036);
+  const baseStroke = Math.max(active.unitWidth * 0.0055, 0.08);
+  const symPitch = parsedSym?.pinPitchEstimate || 2.54;
+  const symLabelSize = Math.min(Math.max(symPitch * 0.44, 0.85), (parsedSym?.unitWidth || 20) * 0.042);
 
   return (
     <svg
-      viewBox={parsed.viewBox}
+      viewBox={active.viewBox}
       className="w-full h-full max-w-full max-h-full block"
       preserveAspectRatio="xMidYMid meet"
       shapeRendering="geometricPrecision"
       aria-label={`Vector ${mode} preview`}
     >
       {mode === 'symbol' &&
-        parsed.symElements?.map((el, idx) => {
+        parsedSym?.symElements.map((el, idx) => {
           const sw = Math.max(el.strokeWidth || baseStroke, baseStroke * 0.9);
           if (el.kind === 'rect') {
             return (
@@ -831,15 +991,14 @@ export default function KiCadVectorRenderer({
             const y2 = el.y2 || 0;
             const ang = el.angle ?? 0;
 
-            const isRightward = ang >= 315 || ang < 45;   // tip on left -> body on right
-            const isLeftward = ang >= 135 && ang < 225;   // tip on right -> body on left
-            const isUpward = ang >= 45 && ang < 135;      // tip on bottom -> body on top (SVG Y-down: y2 < y1)
-            const isDownward = ang >= 225 && ang < 315;   // tip on top -> body on bottom (SVG Y-down: y2 > y1)
+            const isRightward = ang >= 315 || ang < 45;
+            const isLeftward = ang >= 135 && ang < 225;
+            const isUpward = ang >= 45 && ang < 135;
+            const isDownward = ang >= 225 && ang < 315;
 
             const midX = (x1 + x2) / 2;
             const midY = (y1 + y2) / 2;
 
-            // Upright pin name anchor placed neatly inside body end
             const nameOffset = symLabelSize * 0.45;
             let nameX = x2;
             let nameY = y2;
@@ -862,22 +1021,13 @@ export default function KiCadVectorRenderer({
               nameAnchor = 'middle';
             }
 
-            // Pin number placed cleanly along the pin lead outside body
             const numX = isUpward || isDownward ? midX - symLabelSize * 0.38 : midX;
             const numY = isUpward || isDownward ? midY + symLabelSize * 0.28 : midY - symLabelSize * 0.26;
             const numAnchor: 'end' | 'middle' = isUpward || isDownward ? 'end' : 'middle';
 
             return (
               <g key={idx}>
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke={symStroke}
-                  strokeWidth={sw}
-                  strokeLinecap="round"
-                />
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={symStroke} strokeWidth={sw} strokeLinecap="round" />
                 <circle cx={x1} cy={y1} r={sw * 1.45} fill={symPinNumColor} />
 
                 {showLabels && el.pinNumber && (
@@ -913,11 +1063,11 @@ export default function KiCadVectorRenderer({
           return null;
         })}
 
-      {mode === 'footprint' && (
+      {mode === 'footprint' && parsedFp && (
         <>
           {/* Layer 1: Courtyard & Fab outlines */}
-          {parsed.fpShapes
-            ?.filter((s) => s.layer === 'courtyard' || s.layer === 'fab')
+          {parsedFp.fpShapes
+            .filter((s) => s.layer === 'courtyard' || s.layer === 'fab')
             .map((s, idx) => {
               const stroke = s.layer === 'courtyard' ? fpCourtyard : fpFab;
               const sw = Math.max(s.strokeWidth * 0.8, baseStroke * 0.45);
@@ -940,8 +1090,8 @@ export default function KiCadVectorRenderer({
               return null;
             })}
 
-          {/* Layer 2: Copper Pads (SMD & THT) + adaptive pad number & mapped pin name */}
-          {parsed.fpPads?.map((pad, idx) => {
+          {/* Layer 2: Copper Pads (SMD & THT) + centered pad number */}
+          {parsedFp.fpPads.map((pad, idx) => {
             const isTht = pad.type === 'thru_hole';
             const isNp = pad.type === 'np_thru_hole';
             const padFill = isTht ? fpThtRing : isNp ? 'none' : fpSmdPad;
@@ -954,37 +1104,9 @@ export default function KiCadVectorRenderer({
                 ? Math.min(pad.w, pad.h) * 0.04
                 : 0;
             const transform = pad.angle ? `rotate(${-pad.angle} ${pad.x} ${pad.y})` : undefined;
-
-            const mappedRaw = pinNameMap?.[pad.number] || '';
-            const pinName = mappedRaw && mappedRaw !== '~' ? mappedRaw : '';
-
-            // Determine outward direction from footprint center for clean non-overlapping outer labels
-            const dx = pad.x - (parsed.padCenterX ?? 0);
-            const dy = pad.y - (parsed.padCenterY ?? 0);
-            const horizontalDominant = Math.abs(dx) >= Math.abs(dy) * 0.85;
             const padMin = Math.min(pad.w, pad.h);
             const isTinyPad = padMin < 0.72;
-
-            let labelX = pad.x;
-            let labelY = pad.y;
-            let labelAnchor: 'start' | 'end' | 'middle' = 'middle';
-            const gap = Math.max(padMin * 0.25, fpNameSize * 0.55);
-
-            if (horizontalDominant) {
-              const sideSign = dx >= 0 ? 1 : -1;
-              labelX = pad.x + sideSign * (pad.w / 2 + gap);
-              labelY = pad.y + fpNameSize * 0.34;
-              labelAnchor = sideSign > 0 ? 'start' : 'end';
-            } else {
-              const sideSign = dy >= 0 ? 1 : -1;
-              labelX = pad.x;
-              labelY = pad.y + sideSign * (pad.h / 2 + gap + (sideSign > 0 ? fpNameSize * 0.5 : 0));
-              labelAnchor = 'middle';
-            }
-
-            // Inside pad number sizing (legible on THT rings & SMD rectangles)
-            const innerNumSize = Math.min(Math.max(padMin * 0.52, 0.28), fpNameSize * 0.95);
-            const combinedOuter = pad.number && pinName ? `${pad.number} · ${pinName}` : pinName || pad.number;
+            const innerNumSize = Math.min(Math.max(padMin * 0.52, 0.28), parsedFp.labelFontSize * 0.92);
 
             return (
               <g key={`pad-${idx}`}>
@@ -1021,7 +1143,7 @@ export default function KiCadVectorRenderer({
                 {showLabels && !isTinyPad && pad.number && (
                   <text
                     x={pad.x}
-                    y={pad.y + innerNumSize * 0.34}
+                    y={pad.y + innerNumSize * 0.35}
                     textAnchor="middle"
                     fill={isTht ? fpSilk : '#FFFFFF'}
                     fontSize={innerNumSize}
@@ -1031,27 +1153,13 @@ export default function KiCadVectorRenderer({
                     {pad.number}
                   </text>
                 )}
-
-                {showLabels && (isTinyPad ? combinedOuter : pinName) && (
-                  <text
-                    x={labelX}
-                    y={labelY}
-                    textAnchor={labelAnchor}
-                    fill={fpOuterLabel}
-                    fontSize={fpNameSize * 0.9}
-                    fontWeight="500"
-                    fontFamily="Instrument Sans, sans-serif"
-                  >
-                    {isTinyPad ? combinedOuter : pinName}
-                  </text>
-                )}
               </g>
             );
           })}
 
           {/* Layer 3: Silkscreen Outlines */}
-          {parsed.fpShapes
-            ?.filter((s) => s.layer === 'silk')
+          {parsedFp.fpShapes
+            .filter((s) => s.layer === 'silk')
             .map((s, idx) => {
               const sw = Math.max(s.strokeWidth, baseStroke * 0.7);
               if (s.kind === 'line') {
@@ -1070,6 +1178,59 @@ export default function KiCadVectorRenderer({
                 return <polygon key={`sk-${idx}`} points={s.pts} fill={s.filled ? fpSilk : 'none'} stroke={fpSilk} strokeWidth={sw} />;
               }
               return null;
+            })}
+
+          {/* Layer 4: Outward Pin Names Strictly Outside Silkscreen & Courtyard Bounds + Faint Leader Lines */}
+          {showLabels &&
+            parsedFp.outerLabels.map((lbl) => {
+              const leaderSw = Math.max(baseStroke * 0.35, 0.05);
+              const leaderGap = parsedFp.labelFontSize * 0.35;
+              const endX =
+                lbl.side === 'left'
+                  ? lbl.labelX + leaderGap
+                  : lbl.side === 'right'
+                  ? lbl.labelX - leaderGap
+                  : lbl.labelX;
+              const endY =
+                lbl.side === 'top'
+                  ? lbl.labelY + leaderGap
+                  : lbl.side === 'bottom'
+                  ? lbl.labelY - parsedFp.labelFontSize * 0.85
+                  : lbl.labelY;
+
+              const textY =
+                lbl.side === 'left' || lbl.side === 'right'
+                  ? lbl.labelY + parsedFp.labelFontSize * 0.32
+                  : lbl.side === 'top'
+                  ? lbl.labelY - parsedFp.labelFontSize * 0.1
+                  : lbl.labelY + parsedFp.labelFontSize * 0.4;
+
+              return (
+                <g key={`lbl-${lbl.key}`}>
+                  {lbl.needsLeader && (
+                    <line
+                      x1={lbl.padEdgeX}
+                      y1={lbl.padEdgeY}
+                      x2={endX}
+                      y2={endY}
+                      stroke={fpLeaderColor}
+                      strokeOpacity="0.28"
+                      strokeWidth={leaderSw}
+                    />
+                  )}
+                  <text
+                    x={lbl.labelX}
+                    y={textY}
+                    textAnchor={lbl.textAnchor}
+                    fill={fpOuterLabel}
+                    fontSize={parsedFp.labelFontSize * 0.92}
+                    fontWeight="500"
+                    fontFamily="Instrument Sans, sans-serif"
+                  >
+                    {lbl.text}
+                  </text>
+                </g>
+              );
             })}
         </>
       )}
