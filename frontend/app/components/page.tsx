@@ -501,7 +501,7 @@ function CatalogContent() {
                       whileInView={{ scale: 1 }}
                       viewport={{ once: true, amount: 0.15 }}
                       transition={{ duration: 0.7, ease: KINETIC_EASE }}
-                      className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-[1.05]"
+                      className="w-full h-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02] transition-transform duration-300 ease-out group-hover:scale-[1.05]"
                     />
                   ) : (
                     <span className="text-[12px] text-on-surface-variant">No preview</span>
@@ -674,7 +674,7 @@ function CatalogContent() {
                           <div className="space-y-3">
                             <div className="h-28 bg-surface-container rounded-sm flex items-center justify-center p-4">
                               {img ? (
-                                <img src={img} alt={comp.name} className="max-h-full max-w-full object-contain mix-blend-multiply" />
+                                <img src={img} alt={comp.name} className="max-h-full max-w-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02]" />
                               ) : (
                                 <span className="text-[12px] text-on-surface-variant">No preview</span>
                               )}

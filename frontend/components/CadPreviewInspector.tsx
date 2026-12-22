@@ -287,7 +287,7 @@ export default function CadPreviewInspector({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       className={`relative overflow-hidden select-none flex items-center justify-center rounded-sm transition-colors duration-200 ${stageBg} ${
-        isFullscreen ? 'w-full h-full min-h-[75vh]' : 'aspect-[4/3] w-full p-8 sm:p-12'
+        isFullscreen ? 'w-full h-full min-h-[75vh]' : 'aspect-[4/3] w-full p-8 sm:p-10 pb-10'
       } ${zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
       style={gridStyle}
     >
@@ -298,11 +298,15 @@ export default function CadPreviewInspector({
           animate={prefersReducedMotion ? undefined : { opacity: 1, scale: 1 }}
           exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.98 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 flex items-center justify-center w-full h-full"
+          className={`relative z-10 flex items-center justify-center w-full h-full ${
+            !isDark && variant === 'photo' ? 'bg-surface-container' : ''
+          }`}
         >
           {hasContent ? (
             <div
-              className="flex items-center justify-center w-full h-full"
+              className={`flex items-center justify-center w-full h-full select-none ${
+                !isDark && variant === 'photo' ? 'bg-surface-container' : ''
+              }`}
               style={{
                 transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
                 transition: isDragging ? 'none' : 'transform 140ms ease-out',
@@ -326,8 +330,12 @@ export default function CadPreviewInspector({
                   draggable={false}
                   className={`${
                     isFullscreen ? 'max-h-[72vh] max-w-[85vw]' : 'max-h-full max-w-full'
-                  } object-contain pointer-events-none ${
-                    !isDark && variant !== 'footprint' ? 'mix-blend-multiply' : ''
+                  } object-contain pointer-events-none select-none ${
+                    !isDark && variant === 'photo'
+                      ? 'mix-blend-multiply contrast-[1.03] brightness-[1.02]'
+                      : !isDark && variant !== 'footprint'
+                      ? 'mix-blend-multiply'
+                      : ''
                   }`}
                 />
               ) : null}
@@ -338,10 +346,10 @@ export default function CadPreviewInspector({
         </motion.div>
       </AnimatePresence>
 
-      {/* Quiet vector mode badge in corner */}
+      {/* Quiet vector mode badge in corner (bottom-right with clear margin) */}
       {canUseVector && !isFullscreen && (
         <span
-          className={`pointer-events-none absolute bottom-3 right-3.5 text-[11px] font-medium tracking-[0.02em] ${
+          className={`pointer-events-none absolute bottom-2.5 right-3.5 text-[10px] font-medium tracking-[0.02em] ${
             isDark ? 'text-white/45' : 'text-on-surface-variant/75'
           }`}
         >

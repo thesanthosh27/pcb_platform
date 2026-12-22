@@ -411,11 +411,13 @@ export default function HomePageMotion() {
                           transition={{ type: 'spring', stiffness: 320, damping: 28 }}
                           className="hidden lg:block absolute right-64 -top-12 z-20 w-48 h-48 bg-surface-container border border-outline rounded-sm p-4 pointer-events-none"
                         >
-                          <img
-                            src={previewImg}
-                            alt={comp.name}
-                            className="w-full h-full object-contain mix-blend-multiply"
-                          />
+                          <div className="w-full h-full bg-surface-container flex items-center justify-center">
+                            <img
+                              src={previewImg}
+                              alt={comp.name}
+                              className="w-full h-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02]"
+                            />
+                          </div>
                         </motion.div>
                       )}
                     </AnimatePresence>

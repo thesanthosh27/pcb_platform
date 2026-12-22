@@ -92,6 +92,12 @@ function str(val: SExpr | undefined, fallback = ''): string {
   return typeof val === 'string' ? val : fallback;
 }
 
+function median(vals: number[], fallback: number): number {
+  if (vals.length === 0) return fallback;
+  const s = [...vals].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+}
+
 interface BBox {
   minX: number;
   minY: number;
@@ -460,6 +466,8 @@ interface FpPad {
   angle: number;
   w: number;
   h: number;
+  effW: number;
+  effH: number;
   rratio: number;
   drillW: number;
   drillH: number;
@@ -470,12 +478,15 @@ interface FpOuterLabel {
   key: string;
   side: 'left' | 'right' | 'top' | 'bottom';
   text: string;
-  padEdgeX: number;
-  padEdgeY: number;
+  tickX1: number;
+  tickY1: number;
+  tickX2: number;
+  tickY2: number;
   labelX: number;
   labelY: number;
+  rotate: number;
   textAnchor: 'start' | 'end' | 'middle';
-  needsLeader: boolean;
+  needsTick: boolean;
 }
 
 interface ParsedFootprint {
@@ -505,7 +516,6 @@ function parseFootprint(
   const fp = ast.find((n): n is SExpr[] => Array.isArray(n) && (n[0] === 'footprint' || n[0] === 'module'));
   if (!fp) return null;
 
-  // Combined true outer bounds of ALL pads + silkscreen + fab + courtyard graphics
   const outerBounds = createBBox();
   const shapes: FpShape[] = [];
   const pads: FpPad[] = [];
@@ -620,9 +630,8 @@ function parseFootprint(
     });
   }
 
-  let sumX = 0;
-  let sumY = 0;
   const padCoords: Array<[number, number]> = [];
+  const padBounds = createBBox();
   for (const pad of findChildren(fp, 'pad')) {
     const number = str(pad[1]);
     const type = str(pad[2], 'smd') as FpPad['type'];
@@ -653,15 +662,15 @@ function parseFootprint(
       }
     }
 
-    pads.push({ number, type, shape, x, y, angle, w, h, rratio, drillW, drillH, drillOval });
-    sumX += x;
-    sumY += y;
-    padCoords.push([x, y]);
     const rad = (angle * Math.PI) / 180;
     const effW = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad));
     const effH = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
+
+    pads.push({ number, type, shape, x, y, angle, w, h, effW, effH, rratio, drillW, drillH, drillOval });
+    padCoords.push([x, y]);
     expandBBox(outerBounds, x - effW / 2, y - effH / 2);
     expandBBox(outerBounds, x + effW / 2, y + effH / 2);
+    expandBBox(padBounds, x, y);
   }
 
   if (shapes.length === 0 && pads.length === 0) return null;
@@ -671,139 +680,236 @@ function parseFootprint(
   const boxH = Math.max(outerBounds.maxY - outerBounds.minY, 2);
   const maxDim = Math.max(boxW, boxH);
   const pitch = estimateMinPitch(padCoords);
-  const labelFontSize = Math.min(Math.max(pitch * 0.44, 0.45), maxDim * 0.036);
+  const medW = median(pads.map((p) => p.effW), 1.5);
+  const medH = median(pads.map((p) => p.effH), 1.5);
+  const labelFontSize = Math.min(Math.max(pitch * 0.44, 0.48), maxDim * 0.036);
+  const charW = labelFontSize * 0.6;
 
-  const centerX = pads.length > 0 ? sumX / pads.length : (outerBounds.minX + outerBounds.maxX) / 2;
-  const centerY = pads.length > 0 ? sumY / pads.length : (outerBounds.minY + outerBounds.maxY) / 2;
+  // Compact gap outside nearest courtyard/silkscreen edge (~0.6-0.9mm scaled cleanly for small SMD parts)
+  const labelGap = Math.min(Math.max(labelFontSize * 0.9, 0.62), Math.max(maxDim * 0.036, 0.85));
 
   const outerLabels: FpOuterLabel[] = [];
-  const labelGap = Math.max(labelFontSize * 1.15, maxDim * 0.045);
 
   if (showLabels && pads.length > 0) {
-    // Classify every pad with a label into left / right / top / bottom side strictly outside courtyard + silkscreen
-    const buckets: Record<FpOuterLabel['side'], Array<FpOuterLabel & { sortVal: number }>> = {
-      left: [],
-      right: [],
+    const rowTol = Math.max(medH * 0.6, 0.25);
+    const colTol = Math.max(medW * 0.6, 0.25);
+    const padCenterX = (padBounds.minX + padBounds.maxX) / 2;
+    const padCenterY = (padBounds.minY + padBounds.maxY) / 2;
+
+    // Build exact label text per pad
+    const labeledPads = pads
+      .map((pad, idx) => {
+        const mappedRaw = pinNameMap?.[pad.number] || '';
+        const pinName = mappedRaw && mappedRaw !== '~' ? mappedRaw : '';
+        const isTinyPad = Math.min(pad.w, pad.h) < 0.72;
+        const text = isTinyPad
+          ? pad.number && pinName
+            ? `${pad.number} · ${pinName}`
+            : pinName || pad.number
+          : pinName;
+        if (!text) return null;
+
+        // Determine row/column membership across ALL pads (including unlabeled neighbors)
+        const sameRow = pads.filter((other) => Math.abs(other.y - pad.y) <= rowTol);
+        const sameCol = pads.filter((other) => Math.abs(other.x - pad.x) <= colTol);
+        return {
+          pad,
+          idx,
+          text,
+          rowCount: sameRow.length,
+          colCount: sameCol.length,
+          sameRow,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    // Determine distinct horizontal row Y centers (to distinguish single-row headers vs dual-row boards)
+    const horizCandidates = labeledPads.filter((lp) => lp.rowCount >= 2 && lp.rowCount >= lp.colCount);
+    const distinctRowYs: number[] = [];
+    for (const lp of horizCandidates) {
+      if (!distinctRowYs.some((ry) => Math.abs(ry - lp.pad.y) <= rowTol)) {
+        distinctRowYs.push(lp.pad.y);
+      }
+    }
+    const isSingleHorizontalRow = distinctRowYs.length === 1;
+
+    // Same for vertical columns
+    const vertCandidates = labeledPads.filter((lp) => lp.colCount >= 2 && lp.colCount > lp.rowCount);
+    const distinctColXs: number[] = [];
+    for (const lp of vertCandidates) {
+      if (!distinctColXs.some((cx) => Math.abs(cx - lp.pad.x) <= colTol)) {
+        distinctColXs.push(lp.pad.x);
+      }
+    }
+    const isSingleVerticalCol = distinctColXs.length === 1;
+
+    const sideBuckets: Record<FpOuterLabel['side'], typeof labeledPads> = {
       top: [],
       bottom: [],
+      left: [],
+      right: [],
     };
 
-    pads.forEach((pad, idx) => {
-      const mappedRaw = pinNameMap?.[pad.number] || '';
-      const pinName = mappedRaw && mappedRaw !== '~' ? mappedRaw : '';
-      const isTinyPad = Math.min(pad.w, pad.h) < 0.72;
-      const text = isTinyPad
-        ? pad.number && pinName
-          ? `${pad.number} · ${pinName}`
-          : pinName || pad.number
-        : pinName;
-
-      if (!text) return;
-
-      const dx = pad.x - centerX;
-      const dy = pad.y - centerY;
-      const isHorizontal = Math.abs(dx) >= Math.abs(dy) * 0.38 || (boxH >= boxW && Math.abs(dx) > boxW * 0.15);
-
-      if (isHorizontal) {
-        const side: 'left' | 'right' = dx >= 0 ? 'right' : 'left';
-        const padEdgeX = side === 'left' ? pad.x - pad.w / 2 : pad.x + pad.w / 2;
-        const targetX = side === 'left' ? outerBounds.minX - labelGap : outerBounds.maxX + labelGap;
-        const distToEdge = Math.abs(targetX - padEdgeX);
-        buckets[side].push({
-          key: `${pad.number}-${idx}`,
-          side,
-          text,
-          padEdgeX,
-          padEdgeY: pad.y,
-          labelX: targetX,
-          labelY: pad.y,
-          textAnchor: side === 'left' ? 'end' : 'start',
-          needsLeader: distToEdge > labelFontSize * 0.85,
-          sortVal: pad.y,
-        });
+    for (const lp of labeledPads) {
+      const { pad, rowCount, colCount } = lp;
+      if (rowCount >= 2 && rowCount >= colCount) {
+        // Horizontal row -> STRICTLY top or bottom, NEVER left/right
+        if (isSingleHorizontalRow) {
+          sideBuckets.top.push(lp);
+        } else if (pad.y <= padCenterY) {
+          sideBuckets.top.push(lp);
+        } else {
+          sideBuckets.bottom.push(lp);
+        }
+      } else if (colCount >= 2 && colCount > rowCount) {
+        // Vertical column -> STRICTLY left or right
+        if (isSingleVerticalCol) {
+          sideBuckets.left.push(lp);
+        } else if (pad.x <= padCenterX) {
+          sideBuckets.left.push(lp);
+        } else {
+          sideBuckets.right.push(lp);
+        }
       } else {
-        const side: 'top' | 'bottom' = dy >= 0 ? 'bottom' : 'top';
-        const padEdgeY = side === 'top' ? pad.y - pad.h / 2 : pad.y + pad.h / 2;
-        const targetY = side === 'top' ? outerBounds.minY - labelGap : outerBounds.maxY + labelGap;
-        const distToEdge = Math.abs(targetY - padEdgeY);
-        buckets[side].push({
-          key: `${pad.number}-${idx}`,
-          side,
-          text,
-          padEdgeX: pad.x,
-          padEdgeY,
-          labelX: pad.x,
-          labelY: targetY,
-          textAnchor: 'middle',
-          needsLeader: distToEdge > labelFontSize * 0.85,
-          sortVal: pad.x,
-        });
+        // Standalone pad -> pick nearest outer edge strictly perpendicular
+        const dLeft = Math.abs(pad.x - outerBounds.minX);
+        const dRight = Math.abs(outerBounds.maxX - pad.x);
+        const dTop = Math.abs(pad.y - outerBounds.minY);
+        const dBottom = Math.abs(outerBounds.maxY - pad.y);
+        const minD = Math.min(dLeft, dRight, dTop, dBottom);
+        if (minD === dTop) sideBuckets.top.push(lp);
+        else if (minD === dBottom) sideBuckets.bottom.push(lp);
+        else if (minD === dLeft) sideBuckets.left.push(lp);
+        else sideBuckets.right.push(lp);
       }
-    });
+    }
 
-    // De-conflict spacing per side so adjacent labels never collide even on dense pitches
-    const minVerticalGap = labelFontSize * 1.18;
-    (['left', 'right'] as const).forEach((side) => {
-      const list = buckets[side].sort((a, b) => a.sortVal - b.sortVal);
-      if (list.length > 1) {
-        // Forward pass push down
-        for (let i = 1; i < list.length; i++) {
-          if (list[i].labelY - list[i - 1].labelY < minVerticalGap) {
-            list[i].labelY = list[i - 1].labelY + minVerticalGap;
-          }
-        }
-        // Recenter shifted stack vertically around original centroid so it stays balanced
-        const origMid = (list[0].sortVal + list[list.length - 1].sortVal) / 2;
-        const newMid = (list[0].labelY + list[list.length - 1].labelY) / 2;
-        const shift = origMid - newMid;
-        list.forEach((item) => {
-          item.labelY += shift;
-          outerLabels.push(item);
-        });
-      } else if (list.length === 1) {
-        outerLabels.push(list[0]);
+    // Helper: check if upright horizontal labels fit cleanly in a top/bottom row without touching
+    const shouldRotateRow = (items: typeof labeledPads): boolean => {
+      if (items.length < 2) return false;
+      const sorted = [...items].sort((a, b) => a.pad.x - b.pad.x);
+      for (let i = 1; i < sorted.length; i++) {
+        const dx = sorted[i].pad.x - sorted[i - 1].pad.x;
+        const needed =
+          ((sorted[i - 1].text.length + sorted[i].text.length) * charW) / 2 + labelFontSize * 0.55;
+        if (dx < needed) return true;
       }
-    });
+      return false;
+    };
 
-    const minHorizGap = labelFontSize * 3.1;
-    (['top', 'bottom'] as const).forEach((side) => {
-      const list = buckets[side].sort((a, b) => a.sortVal - b.sortVal);
-      if (list.length > 1) {
-        for (let i = 1; i < list.length; i++) {
-          if (list[i].labelX - list[i - 1].labelX < minHorizGap) {
-            list[i].labelX = list[i - 1].labelX + minHorizGap;
-          }
-        }
-        const origMid = (list[0].sortVal + list[list.length - 1].sortVal) / 2;
-        const newMid = (list[0].labelX + list[list.length - 1].labelX) / 2;
-        const shift = origMid - newMid;
-        list.forEach((item) => {
-          item.labelX += shift;
-          outerLabels.push(item);
-        });
-      } else if (list.length === 1) {
-        outerLabels.push(list[0]);
-      }
-    });
+    // Emit TOP labels (anchored strictly at pad.x, strictly above outerBounds.minY)
+    const topRotate = shouldRotateRow(sideBuckets.top);
+    const topY = outerBounds.minY - labelGap;
+    for (const lp of sideBuckets.top) {
+      const padEdgeY = lp.pad.y - lp.pad.effH / 2;
+      const dist = padEdgeY - topY;
+      outerLabels.push({
+        key: `${lp.pad.number}-${lp.idx}`,
+        side: 'top',
+        text: lp.text,
+        tickX1: lp.pad.x,
+        tickY1: padEdgeY,
+        tickX2: lp.pad.x,
+        tickY2: topY + labelFontSize * 0.25,
+        labelX: lp.pad.x,
+        labelY: topRotate ? topY : topY - labelFontSize * 0.15,
+        rotate: topRotate ? -90 : 0,
+        textAnchor: topRotate ? 'start' : 'middle',
+        needsTick: dist > labelFontSize * 0.9,
+      });
+    }
+
+    // Emit BOTTOM labels (anchored strictly at pad.x, strictly below outerBounds.maxY)
+    const bottomRotate = shouldRotateRow(sideBuckets.bottom);
+    const bottomY = outerBounds.maxY + labelGap;
+    for (const lp of sideBuckets.bottom) {
+      const padEdgeY = lp.pad.y + lp.pad.effH / 2;
+      const dist = bottomY - padEdgeY;
+      outerLabels.push({
+        key: `${lp.pad.number}-${lp.idx}`,
+        side: 'bottom',
+        text: lp.text,
+        tickX1: lp.pad.x,
+        tickY1: padEdgeY,
+        tickX2: lp.pad.x,
+        tickY2: bottomY - labelFontSize * 0.25,
+        labelX: lp.pad.x,
+        labelY: bottomRotate ? bottomY : bottomY + labelFontSize * 0.85,
+        rotate: bottomRotate ? -90 : 0,
+        textAnchor: bottomRotate ? 'end' : 'middle',
+        needsTick: dist > labelFontSize * 0.9,
+      });
+    }
+
+    // Emit LEFT labels (horizontal, strictly left of outerBounds.minX, anchored strictly at pad.y)
+    const leftX = outerBounds.minX - labelGap;
+    for (const lp of sideBuckets.left) {
+      const padEdgeX = lp.pad.x - lp.pad.effW / 2;
+      const dist = padEdgeX - leftX;
+      outerLabels.push({
+        key: `${lp.pad.number}-${lp.idx}`,
+        side: 'left',
+        text: lp.text,
+        tickX1: padEdgeX,
+        tickY1: lp.pad.y,
+        tickX2: leftX + labelFontSize * 0.25,
+        tickY2: lp.pad.y,
+        labelX: leftX,
+        labelY: lp.pad.y,
+        rotate: 0,
+        textAnchor: 'end',
+        needsTick: dist > labelFontSize * 0.9,
+      });
+    }
+
+    // Emit RIGHT labels (horizontal, strictly right of outerBounds.maxX, anchored strictly at pad.y)
+    const rightX = outerBounds.maxX + labelGap;
+    for (const lp of sideBuckets.right) {
+      const padEdgeX = lp.pad.x + lp.pad.effW / 2;
+      const dist = rightX - padEdgeX;
+      outerLabels.push({
+        key: `${lp.pad.number}-${lp.idx}`,
+        side: 'right',
+        text: lp.text,
+        tickX1: padEdgeX,
+        tickY1: lp.pad.y,
+        tickX2: rightX - labelFontSize * 0.25,
+        tickY2: lp.pad.y,
+        labelX: rightX,
+        labelY: lp.pad.y,
+        rotate: 0,
+        textAnchor: 'start',
+        needsTick: dist > labelFontSize * 0.9,
+      });
+    }
   }
 
-  // Dynamically expand SVG viewBox based on actual estimated label widths/heights on all 4 sides
+  // Dynamically expand SVG viewBox to fit BOTH rotated vertical top/bottom labels AND horizontal left/right labels
   const vb = { ...outerBounds };
-  const charW = labelFontSize * 0.58;
   for (const lbl of outerLabels) {
-    const estW = lbl.text.length * charW + labelFontSize;
+    const estLen = lbl.text.length * charW + labelFontSize * 0.8;
     if (lbl.side === 'left') {
-      expandBBox(vb, lbl.labelX - estW, lbl.labelY - labelFontSize);
-      expandBBox(vb, lbl.labelX, lbl.labelY + labelFontSize);
+      expandBBox(vb, lbl.labelX - estLen, lbl.labelY - labelFontSize * 0.7);
+      expandBBox(vb, lbl.labelX, lbl.labelY + labelFontSize * 0.7);
     } else if (lbl.side === 'right') {
-      expandBBox(vb, lbl.labelX + estW, lbl.labelY - labelFontSize);
-      expandBBox(vb, lbl.labelX, lbl.labelY + labelFontSize);
+      expandBBox(vb, lbl.labelX + estLen, lbl.labelY - labelFontSize * 0.7);
+      expandBBox(vb, lbl.labelX, lbl.labelY + labelFontSize * 0.7);
     } else if (lbl.side === 'top') {
-      expandBBox(vb, lbl.labelX - estW / 2, lbl.labelY - labelFontSize * 1.4);
-      expandBBox(vb, lbl.labelX + estW / 2, lbl.labelY);
+      if (lbl.rotate !== 0) {
+        expandBBox(vb, lbl.labelX - labelFontSize * 0.7, lbl.labelY - estLen);
+        expandBBox(vb, lbl.labelX + labelFontSize * 0.7, lbl.labelY);
+      } else {
+        expandBBox(vb, lbl.labelX - estLen / 2, lbl.labelY - labelFontSize * 1.1);
+        expandBBox(vb, lbl.labelX + estLen / 2, lbl.labelY + labelFontSize * 0.3);
+      }
     } else {
-      expandBBox(vb, lbl.labelX - estW / 2, lbl.labelY + labelFontSize * 1.4);
-      expandBBox(vb, lbl.labelX + estW / 2, lbl.labelY);
+      if (lbl.rotate !== 0) {
+        expandBBox(vb, lbl.labelX - labelFontSize * 0.7, lbl.labelY + estLen);
+        expandBBox(vb, lbl.labelX + labelFontSize * 0.7, lbl.labelY);
+      } else {
+        expandBBox(vb, lbl.labelX - estLen / 2, lbl.labelY - labelFontSize * 0.3);
+        expandBBox(vb, lbl.labelX + estLen / 2, lbl.labelY + labelFontSize * 0.9);
+      }
     }
   }
 
@@ -915,7 +1021,7 @@ export default function KiCadVectorRenderer({
   const fpThtRing = isDark ? '#C9B38C' : '#8A7348';
   const fpHole = isDark ? '#141413' : '#FAF9F7';
   const fpOuterLabel = isDark ? '#F3F2EE' : '#141413';
-  const fpLeaderColor = isDark ? '#F3F2EE' : '#141413';
+  const fpTickColor = isDark ? '#F3F2EE' : '#141413';
 
   const baseStroke = Math.max(active.unitWidth * 0.0055, 0.08);
   const symPitch = parsedSym?.pinPitchEstimate || 2.54;
@@ -1180,50 +1286,41 @@ export default function KiCadVectorRenderer({
               return null;
             })}
 
-          {/* Layer 4: Outward Pin Names Strictly Outside Silkscreen & Courtyard Bounds + Faint Leader Lines */}
+          {/* Layer 4: Perpendicular Non-Crossing Pin Labels + Short Straight Ticks Only */}
           {showLabels &&
             parsedFp.outerLabels.map((lbl) => {
-              const leaderSw = Math.max(baseStroke * 0.35, 0.05);
-              const leaderGap = parsedFp.labelFontSize * 0.35;
-              const endX =
-                lbl.side === 'left'
-                  ? lbl.labelX + leaderGap
-                  : lbl.side === 'right'
-                  ? lbl.labelX - leaderGap
-                  : lbl.labelX;
-              const endY =
-                lbl.side === 'top'
-                  ? lbl.labelY + leaderGap
-                  : lbl.side === 'bottom'
-                  ? lbl.labelY - parsedFp.labelFontSize * 0.85
-                  : lbl.labelY;
+              const tickSw = Math.max(baseStroke * 0.36, 0.055);
+              const isHorizText = lbl.rotate === 0;
+              const textY = isHorizText
+                ? lbl.side === 'left' || lbl.side === 'right'
+                  ? lbl.labelY + parsedFp.labelFontSize * 0.34
+                  : lbl.labelY
+                : lbl.labelY;
 
-              const textY =
-                lbl.side === 'left' || lbl.side === 'right'
-                  ? lbl.labelY + parsedFp.labelFontSize * 0.32
-                  : lbl.side === 'top'
-                  ? lbl.labelY - parsedFp.labelFontSize * 0.1
-                  : lbl.labelY + parsedFp.labelFontSize * 0.4;
+              const transform =
+                lbl.rotate !== 0 ? `rotate(${lbl.rotate} ${lbl.labelX} ${lbl.labelY})` : undefined;
 
               return (
                 <g key={`lbl-${lbl.key}`}>
-                  {lbl.needsLeader && (
+                  {lbl.needsTick && (
                     <line
-                      x1={lbl.padEdgeX}
-                      y1={lbl.padEdgeY}
-                      x2={endX}
-                      y2={endY}
-                      stroke={fpLeaderColor}
-                      strokeOpacity="0.28"
-                      strokeWidth={leaderSw}
+                      x1={lbl.tickX1}
+                      y1={lbl.tickY1}
+                      x2={lbl.tickX2}
+                      y2={lbl.tickY2}
+                      stroke={fpTickColor}
+                      strokeOpacity="0.32"
+                      strokeWidth={tickSw}
                     />
                   )}
                   <text
                     x={lbl.labelX}
                     y={textY}
                     textAnchor={lbl.textAnchor}
+                    dominantBaseline={lbl.rotate !== 0 ? 'central' : undefined}
+                    transform={transform}
                     fill={fpOuterLabel}
-                    fontSize={parsedFp.labelFontSize * 0.92}
+                    fontSize={parsedFp.labelFontSize * 0.9}
                     fontWeight="500"
                     fontFamily="Instrument Sans, sans-serif"
                   >
