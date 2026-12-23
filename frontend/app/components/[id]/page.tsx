@@ -5,7 +5,12 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import CadPreviewInspector from '@/components/CadPreviewInspector';
-import { RollerText } from '@/components/KineticMotion';
+import {
+  InteractiveComponentCard,
+  KINETIC_EASE,
+  MagneticButton,
+  RollerText,
+} from '@/components/KineticMotion';
 import {
   cleanFileSegment,
   normalizeCategory,
@@ -479,44 +484,50 @@ export default function ComponentDetails() {
           {/* Separate Individual File Downloads (only shown when uploaded) */}
           <div className="mt-8 space-y-3">
             {activeSymbolFileUrl && (
-              <button
-                type="button"
-                onClick={() => handleDownload(activeSymbolFileUrl, 'symbol')}
-                className="group w-full flex items-center justify-between px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
-              >
-                <RollerText>Schematic Symbol (.kicad_sym)</RollerText>
-                <span>↓</span>
-              </button>
+              <MagneticButton>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(activeSymbolFileUrl, 'symbol')}
+                  className="group w-full flex items-center justify-between px-5 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100"
+                >
+                  <RollerText>Schematic Symbol (.kicad_sym)</RollerText>
+                  <span>↓</span>
+                </button>
+              </MagneticButton>
             )}
 
             {activeFootprintFileUrl && (
-              <button
-                type="button"
-                onClick={() => handleDownload(activeFootprintFileUrl, 'footprint')}
-                className={`group w-full flex items-center justify-between px-5 py-3 rounded-sm font-label text-[14px] font-medium transition-colors duration-100 ${
-                  !activeSymbolFileUrl
-                    ? 'bg-primary text-on-primary hover:opacity-90'
-                    : 'bg-surface text-on-surface border border-outline hover:border-on-surface'
-                }`}
-              >
-                <RollerText>
-                  {activePackage
-                    ? `PCB Footprint (.kicad_mod) — ${activePackage.package_name}`
-                    : 'PCB Footprint (.kicad_mod)'}
-                </RollerText>
-                <span>↓</span>
-              </button>
+              <MagneticButton>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(activeFootprintFileUrl, 'footprint')}
+                  className={`group w-full flex items-center justify-between px-5 py-3 rounded-sm font-label text-[14px] font-medium transition-colors duration-100 ${
+                    !activeSymbolFileUrl
+                      ? 'bg-primary text-on-primary hover:opacity-90'
+                      : 'bg-surface text-on-surface border border-outline hover:border-on-surface'
+                  }`}
+                >
+                  <RollerText>
+                    {activePackage
+                      ? `PCB Footprint (.kicad_mod) — ${activePackage.package_name}`
+                      : 'PCB Footprint (.kicad_mod)'}
+                  </RollerText>
+                  <span>↓</span>
+                </button>
+              </MagneticButton>
             )}
 
             {activeStepFileUrl && (
-              <button
-                type="button"
-                onClick={() => handleDownload(activeStepFileUrl, 'step')}
-                className="group w-full flex items-center justify-between px-5 py-3 bg-surface text-on-surface border border-outline hover:border-on-surface rounded-sm font-label text-[14px] font-medium transition-colors duration-100"
-              >
-                <RollerText>3D Model (.step / .wrl)</RollerText>
-                <span>↓</span>
-              </button>
+              <MagneticButton>
+                <button
+                  type="button"
+                  onClick={() => handleDownload(activeStepFileUrl, 'step')}
+                  className="group w-full flex items-center justify-between px-5 py-3 bg-surface text-on-surface border border-outline hover:border-on-surface rounded-sm font-label text-[14px] font-medium transition-colors duration-100"
+                >
+                  <RollerText>3D Model (.step / .wrl)</RollerText>
+                  <span>↓</span>
+                </button>
+              </MagneticButton>
             )}
 
             {!activeSymbolFileUrl && !activeFootprintFileUrl && !activeStepFileUrl && (
@@ -544,11 +555,18 @@ export default function ComponentDetails() {
               Technical specifications
             </h2>
             <dl className="border-t border-outline divide-y divide-outline">
-              {specRows.map(([key, value]) => (
-                <div key={key} className="grid grid-cols-2 gap-4 py-3">
+              {specRows.map(([key, value], idx) => (
+                <motion.div
+                  key={key}
+                  initial={{ opacity: 0, y: 10 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.4, delay: Math.min(idx * 0.035, 0.28), ease: KINETIC_EASE }}
+                  className="grid grid-cols-2 gap-4 py-3"
+                >
                   <dt className="font-body text-[14px] text-on-surface-variant">{key}</dt>
                   <dd className="font-body text-[14px] text-on-surface tabular-nums">{value}</dd>
-                </div>
+                </motion.div>
               ))}
             </dl>
           </section>
@@ -590,26 +608,28 @@ export default function ComponentDetails() {
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {related.map((item) => {
+            {related.map((item, idx) => {
               const thumb = item.component_image_url || item.symbol_preview_url || item.footprint_preview_url;
               return (
-                <Link key={item.id} href={`/components/${item.id}`} className="group block">
-                  <div className="aspect-square bg-surface-container rounded-sm flex items-center justify-center p-8 mb-3 overflow-hidden">
-                    {thumb ? (
-                      <img src={thumb} alt={item.name} className="w-full h-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.03]" />
-                    ) : (
-                      <span className="text-[12px] text-on-surface-variant">No preview</span>
-                    )}
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2">
+                <InteractiveComponentCard
+                  key={item.id}
+                  href={`/components/${item.id}`}
+                  imageUrl={thumb}
+                  alt={item.name}
+                  delay={idx * 0.05}
+                >
+                  <Link
+                    href={`/components/${item.id}`}
+                    className="flex items-baseline justify-between gap-2"
+                  >
                     <span className="font-title text-[15px] font-medium text-on-surface group-hover:text-accent transition-colors duration-100 truncate">
                       {item.mpn || item.name}
                     </span>
                     <span className="font-label text-[12px] text-on-surface-variant tabular-nums flex-shrink-0">
                       {item.download_count || 0} DL
                     </span>
-                  </div>
-                </Link>
+                  </Link>
+                </InteractiveComponentCard>
               );
             })}
           </div>

@@ -929,7 +929,8 @@ function parseFootprint(
 }
 
 interface KiCadVectorRendererProps {
-  fileUrl: string;
+  fileUrl?: string | null;
+  rawTextOverride?: string | null;
   mode: 'symbol' | 'footprint';
   partHint?: string;
   isDark: boolean;
@@ -940,6 +941,7 @@ interface KiCadVectorRendererProps {
 
 export default function KiCadVectorRenderer({
   fileUrl,
+  rawTextOverride,
   mode,
   partHint,
   isDark,
@@ -947,10 +949,22 @@ export default function KiCadVectorRenderer({
   pinNameMap,
   onError,
 }: KiCadVectorRendererProps) {
-  const [rawText, setRawText] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [rawText, setRawText] = useState<string | null>(rawTextOverride ?? null);
+  const [loading, setLoading] = useState(!rawTextOverride);
 
   useEffect(() => {
+    if (typeof rawTextOverride === 'string' && rawTextOverride.length > 0) {
+      setRawText(rawTextOverride);
+      setLoading(false);
+      return;
+    }
+
+    if (!fileUrl) {
+      setRawText(null);
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
 
     const loadFile = async () => {
@@ -970,7 +984,7 @@ export default function KiCadVectorRenderer({
     return () => {
       cancelled = true;
     };
-  }, [fileUrl, onError]);
+  }, [fileUrl, rawTextOverride, onError]);
 
   const parsedSym = useMemo(() => {
     if (!rawText || mode !== 'symbol') return null;

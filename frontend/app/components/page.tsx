@@ -3,7 +3,12 @@ import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { ClipMaskReveal, KINETIC_EASE, RevealItem, RollerText } from '@/components/KineticMotion';
+import {
+  ClipMaskReveal,
+  FloatingPreviewCard,
+  InteractiveComponentCard,
+  RollerText,
+} from '@/components/KineticMotion';
 import { supabase } from '@/lib/supabase';
 import {
   COMPONENT_CATEGORIES,
@@ -51,6 +56,8 @@ function CatalogContent() {
 
   const [compareIds, setCompareIds] = useState<Array<string | number>>([]);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [hoveredRow, setHoveredRow] = useState<{ imageUrl: string; label: string } | null>(null);
+  const [pointerPos, setPointerPos] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     const q = searchParams?.get('q') ?? searchParams?.get('search');
@@ -467,8 +474,11 @@ function CatalogContent() {
           </div>
         </div>
       ) : viewMode === 'grid' ? (
-        /* Spacious 4-Column Unbordered Warm Stone Product Grid */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12 pt-10">
+        /* Spacious 4-Column Warm Stone Product Grid with 3D Pop-Out Cards & Smooth Layout Reflow */
+        <motion.div
+          layout
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12 pt-10"
+        >
           {components.map((comp, idx) => {
             const meta = getComponentMeta(comp);
             const displayImage = comp.component_image_url || comp.symbol_preview_url || comp.footprint_preview_url;
@@ -487,27 +497,14 @@ function CatalogContent() {
             ].filter(Boolean).join(' · ');
 
             return (
-              <RevealItem key={comp.id} delay={(idx % 4) * 0.05}>
-              <article className="flex flex-col group">
-                <Link
-                  href={`/components/${comp.id}`}
-                  className="aspect-square w-full bg-surface-container rounded-sm overflow-hidden p-8 mb-3 flex items-center justify-center transition-colors duration-200 group-hover:bg-[#ECEBE6]"
-                >
-                  {displayImage ? (
-                    <motion.img
-                      src={displayImage}
-                      alt={comp.name}
-                      initial={{ scale: 1.07 }}
-                      whileInView={{ scale: 1 }}
-                      viewport={{ once: true, amount: 0.15 }}
-                      transition={{ duration: 0.7, ease: KINETIC_EASE }}
-                      className="w-full h-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02] transition-transform duration-300 ease-out group-hover:scale-[1.05]"
-                    />
-                  ) : (
-                    <span className="text-[12px] text-on-surface-variant">No preview</span>
-                  )}
-                </Link>
-
+              <InteractiveComponentCard
+                key={comp.id}
+                href={`/components/${comp.id}`}
+                imageUrl={displayImage}
+                alt={comp.name}
+                delay={(idx % 4) * 0.04}
+                enableLayout
+              >
                 <Link
                   href={`/components/${comp.id}`}
                   className="font-title text-[15px] font-medium leading-[20px] tracking-[-0.01em] text-on-surface group-hover:text-accent transition-colors duration-100 truncate"
@@ -532,14 +529,21 @@ function CatalogContent() {
                     <RollerText>{isCompared ? 'Selected' : 'Compare'}</RollerText>
                   </button>
                 </div>
-              </article>
-              </RevealItem>
+              </InteractiveComponentCard>
             );
           })}
-        </div>
+        </motion.div>
       ) : (
-        /* Hairline Table View */
-        <div className="overflow-x-auto pt-4">
+        /* Hairline Table View with Cursor-Follow Floating Preview Card */
+        <div
+          className="overflow-x-auto pt-4"
+          onPointerMove={(e) => {
+            if (e.pointerType !== 'touch') {
+              setPointerPos({ x: e.clientX, y: e.clientY });
+            }
+          }}
+          onPointerLeave={() => setHoveredRow(null)}
+        >
           <table className="w-full text-left border-collapse min-w-[780px]">
             <thead>
               <tr className="border-b border-outline font-label text-[12px] text-on-surface-variant">
@@ -566,12 +570,22 @@ function CatalogContent() {
                 ].filter(Boolean).join(' · ');
 
                 return (
-                  <tr key={comp.id} className="hover:bg-surface-container-low transition-colors duration-100">
+                  <tr
+                    key={comp.id}
+                    onPointerEnter={() => {
+                      if (thumb) {
+                        setHoveredRow({ imageUrl: thumb, label: meta.mpn || comp.name });
+                      } else {
+                        setHoveredRow(null);
+                      }
+                    }}
+                    className="hover:bg-surface-container-low transition-colors duration-100"
+                  >
                     <td className="py-3.5 pr-4">
                       <div className="flex items-center gap-3.5 min-w-[200px]">
-                        <div className="w-11 h-11 bg-surface-container rounded-sm flex items-center justify-center p-1.5 flex-shrink-0">
+                        <div className="w-11 h-11 bg-[#F3F2EE] rounded-sm flex items-center justify-center p-1.5 flex-shrink-0 overflow-hidden">
                           {thumb ? (
-                            <img src={thumb} alt={comp.name} className="w-full h-full object-contain mix-blend-multiply" />
+                            <img src={thumb} alt={comp.name} className="w-full h-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02]" />
                           ) : (
                             <span className="text-[10px] text-on-surface-variant">—</span>
                           )}
@@ -611,6 +625,13 @@ function CatalogContent() {
               })}
             </tbody>
           </table>
+
+          <FloatingPreviewCard
+            imageUrl={hoveredRow?.imageUrl}
+            label={hoveredRow?.label}
+            position={pointerPos}
+            visible={Boolean(hoveredRow)}
+          />
         </div>
       )}
 
@@ -672,7 +693,7 @@ function CatalogContent() {
                       return (
                         <th key={comp.id} className="p-3 text-left align-top">
                           <div className="space-y-3">
-                            <div className="h-28 bg-surface-container rounded-sm flex items-center justify-center p-4">
+                            <div className="h-28 bg-[#F3F2EE] rounded-sm flex items-center justify-center p-4 overflow-hidden">
                               {img ? (
                                 <img src={img} alt={comp.name} className="max-h-full max-w-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02]" />
                               ) : (

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import TutorialStepCard from '@/components/TutorialStepCard';
-import { ClipMaskReveal } from '@/components/KineticMotion';
+import { ClipMaskReveal, SlideTabBar } from '@/components/KineticMotion';
 
 export const metadata = {
   title: 'KiCAD Symbol Tutorial — S Square Electronics',
@@ -29,23 +29,14 @@ export default function SymbolTutorialPage() {
           </h1>
         </ClipMaskReveal>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline">
-          <div role="tablist" aria-label="Guide mode" className="flex items-center gap-8">
-            <span
-              role="tab"
-              aria-selected="true"
-              className="pb-3.5 border-b-2 border-on-surface text-on-surface font-label text-[14px] font-medium whitespace-nowrap"
-            >
-              Symbol Import Guide
-            </span>
-            <Link
-              href="/tutorial/footprint"
-              role="tab"
-              aria-selected="false"
-              className="pb-3.5 border-b-2 border-transparent text-on-surface-variant hover:text-on-surface font-label text-[14px] font-medium transition-colors duration-100 whitespace-nowrap"
-            >
-              Footprint Import Guide
-            </Link>
-          </div>
+          <SlideTabBar
+            layoutId="tutorial-guide-underline"
+            ariaLabel="Guide mode"
+            tabs={[
+              { label: 'Symbol Import Guide', href: '/tutorial/symbol', active: true },
+              { label: 'Footprint Import Guide', href: '/tutorial/footprint', active: false },
+            ]}
+          />
           <p className="font-label text-[12px] text-on-surface-variant pb-3.5 tabular-nums">
             Compatible with KiCad 8.0, 8.1, and 9.0 on macOS, Windows, and Linux.
           </p>

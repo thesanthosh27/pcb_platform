@@ -1,6 +1,7 @@
 'use client';
 import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
+import { ClipMaskReveal, KINETIC_EASE } from '@/components/KineticMotion';
 
 interface TutorialStepProps {
   item: {
@@ -19,19 +20,23 @@ export default function TutorialStepCard({ item, index }: TutorialStepProps) {
 
   return (
     <motion.section
-      initial={prefersReducedMotion ? undefined : { opacity: 0, y: 12 }}
+      initial={prefersReducedMotion ? undefined : { opacity: 0, y: 18 }}
       whileInView={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.18), ease: [0.22, 1, 0.36, 1] }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: 0.45, delay: Math.min(index * 0.03, 0.15), ease: KINETIC_EASE }}
       className="grid grid-cols-1 lg:grid-cols-[40fr_60fr] gap-8 lg:gap-12 py-12 lg:py-14 items-start"
     >
       <div className="flex flex-col gap-3 lg:pr-6">
-        <span className="font-label text-[13px] font-medium text-on-surface-variant tabular-nums">
-          {String(item.stepNumber).padStart(2, '0')}
-        </span>
-        <h2 className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface">
-          {item.title}
-        </h2>
+        <ClipMaskReveal delay={0.02}>
+          <span className="font-label text-[13px] font-medium text-on-surface-variant tabular-nums block">
+            {String(item.stepNumber).padStart(2, '0')}
+          </span>
+        </ClipMaskReveal>
+        <ClipMaskReveal delay={0.08}>
+          <h2 className="font-headline text-[22px] sm:text-[24px] font-medium leading-[28px] tracking-[-0.02em] text-on-surface">
+            {item.title}
+          </h2>
+        </ClipMaskReveal>
         <p className="font-body text-[15px] leading-[22px] text-on-surface-variant text-pretty">
           {item.text}
         </p>
@@ -50,9 +55,13 @@ export default function TutorialStepCard({ item, index }: TutorialStepProps) {
 
       {item.image ? (
         <div className="bg-surface-container rounded-sm overflow-hidden p-6 sm:p-10">
-          <img
+          <motion.img
             src={item.image}
             alt={item.alt || item.title}
+            initial={prefersReducedMotion ? undefined : { scale: 1.04, opacity: 0.85 }}
+            whileInView={prefersReducedMotion ? undefined : { scale: 1, opacity: 1 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.65, ease: KINETIC_EASE }}
             className="w-full h-auto rounded-sm object-contain max-h-[540px] mx-auto block"
             loading="lazy"
           />

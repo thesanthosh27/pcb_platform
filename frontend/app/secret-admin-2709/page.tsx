@@ -1,8 +1,13 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import ImageCropModal from '@/components/ImageCropModal';
+import KiCadVectorRenderer, { extractPinNameMap, fetchKiCadText } from '@/components/KiCadVectorRenderer';
+import {
+  processCadPreviewImageAuto,
+  removeWhiteBackgroundAuto,
+} from '@/lib/autoImageProcessor';
 import {
   COMPONENT_CATEGORIES,
   KICAD_VERSIONS,
@@ -53,6 +58,8 @@ interface PackageDraft {
   symbolPreviewFile: File | null;
   symbolFile: File | null;
   stepFile: File | null;
+  symbolText?: string | null;
+  footprintText?: string | null;
   clearSymbolPreview?: boolean;
   clearSymbolFile?: boolean;
   clearStepFile?: boolean;
@@ -87,14 +94,66 @@ export default function AdminDashboard() {
   const [specDrafts, setSpecDrafts] = useState<SpecDraft[]>([]);
   
   const [componentImage, setComponentImage] = useState<File | null>(null);
+  const [rawComponentImage, setRawComponentImage] = useState<File | null>(null);
+  const [keepOriginalBg, setKeepOriginalBg] = useState(false);
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+  const [existingComponentImageUrl, setExistingComponentImageUrl] = useState<string | null>(null);
   const [symbolPreview, setSymbolPreview] = useState<File | null>(null);
   const [footprintPreview, setFootprintPreview] = useState<File | null>(null);
+  const [existingSymbolPreviewUrl, setExistingSymbolPreviewUrl] = useState<string | null>(null);
+  const [existingFootprintPreviewUrl, setExistingFootprintPreviewUrl] = useState<string | null>(null);
+  const [isProcessingSymPreview, setIsProcessingSymPreview] = useState(false);
+  const [isProcessingFpPreview, setIsProcessingFpPreview] = useState(false);
   
   const [symbolFile, setSymbolFile] = useState<File | null>(null);
   const [footprintFile, setFootprintFile] = useState<File | null>(null);
+  const [mainSymText, setMainSymText] = useState<string | null>(null);
+  const [mainFpText, setMainFpText] = useState<string | null>(null);
+  const [existingSymbolFileUrl, setExistingSymbolFileUrl] = useState<string | null>(null);
+  const [existingFootprintFileUrl, setExistingFootprintFileUrl] = useState<string | null>(null);
+  const [mainVectorSymFailed, setMainVectorSymFailed] = useState(false);
+  const [mainVectorFpFailed, setMainVectorFpFailed] = useState(false);
   const [stepFile, setStepFile] = useState<File | null>(null);
   const [existingStepUrl, setExistingStepUrl] = useState<string | null>(null);
   const [clearMainStepFile, setClearMainStepFile] = useState(false);
+
+  const mainVectorErrorSym = useCallback(() => setMainVectorSymFailed(true), []);
+  const mainVectorErrorFp = useCallback(() => setMainVectorFpFailed(true), []);
+  const noopVectorError = useCallback(() => {}, []);
+
+  const componentImagePreviewUrl = useMemo(() => {
+    if (componentImage) return URL.createObjectURL(componentImage);
+    return existingComponentImageUrl;
+  }, [componentImage, existingComponentImageUrl]);
+
+  const symbolPreviewObjectUrl = useMemo(() => {
+    if (symbolPreview) return URL.createObjectURL(symbolPreview);
+    return existingSymbolPreviewUrl;
+  }, [symbolPreview, existingSymbolPreviewUrl]);
+
+  const footprintPreviewObjectUrl = useMemo(() => {
+    if (footprintPreview) return URL.createObjectURL(footprintPreview);
+    return existingFootprintPreviewUrl;
+  }, [footprintPreview, existingFootprintPreviewUrl]);
+
+  const mainPinNameMap = useMemo(() => {
+    if (!mainSymText) return {};
+    return extractPinNameMap(mainSymText, mpn || name || undefined);
+  }, [mainSymText, mpn, name]);
+
+  // If editing an existing component with remote .kicad_sym URL, load pin names for live footprint preview
+  useEffect(() => {
+    let cancelled = false;
+    if (mainSymText || !existingSymbolFileUrl) return;
+    fetchKiCadText(existingSymbolFileUrl)
+      .then((txt) => {
+        if (!cancelled) setMainSymText(txt);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [existingSymbolFileUrl, mainSymText]);
 
   // Package Variants State
   const [packageDrafts, setPackageDrafts] = useState<PackageDraft[]>([]);
@@ -223,6 +282,9 @@ export default function AdminDashboard() {
   const handleFileSelectForCrop = (e: React.ChangeEvent<HTMLInputElement>, target: CropTarget) => {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
+      if (target?.type === 'componentImage') {
+        setRawComponentImage(file);
+      }
       const reader = new FileReader();
       reader.addEventListener('load', () => {
         setCropImageSrc(reader.result?.toString() || '');
@@ -230,6 +292,112 @@ export default function AdminDashboard() {
       });
       reader.readAsDataURL(file);
       e.target.value = ''; // reset so same file can trigger change
+    }
+  };
+
+  const handleDirectPhotoAutoProcess = async (file: File) => {
+    setRawComponentImage(file);
+    if (keepOriginalBg) {
+      setComponentImage(file);
+      return;
+    }
+    setIsProcessingPhoto(true);
+    try {
+      const processed = await removeWhiteBackgroundAuto(file, {
+        tolerance: 32,
+        paddingRatio: 0.08,
+      });
+      setComponentImage(processed);
+    } finally {
+      setIsProcessingPhoto(false);
+    }
+  };
+
+  const handleToggleKeepOriginalBg = async (checked: boolean) => {
+    setKeepOriginalBg(checked);
+    if (!rawComponentImage) return;
+    if (checked) {
+      setComponentImage(rawComponentImage);
+      return;
+    }
+    setIsProcessingPhoto(true);
+    try {
+      const processed = await removeWhiteBackgroundAuto(rawComponentImage, {
+        tolerance: 32,
+        paddingRatio: 0.08,
+      });
+      setComponentImage(processed);
+    } finally {
+      setIsProcessingPhoto(false);
+    }
+  };
+
+  const handleDirectCadPreviewUpload = async (file: File, kind: 'symbol' | 'footprint') => {
+    if (kind === 'symbol') setIsProcessingSymPreview(true);
+    else setIsProcessingFpPreview(true);
+    try {
+      const processed = await processCadPreviewImageAuto(file, kind, { paddingRatio: 0.08 });
+      if (kind === 'symbol') setSymbolPreview(processed);
+      else setFootprintPreview(processed);
+    } finally {
+      if (kind === 'symbol') setIsProcessingSymPreview(false);
+      else setIsProcessingFpPreview(false);
+    }
+  };
+
+  const handleMainSymbolFileChange = async (file: File | null) => {
+    setSymbolFile(file);
+    setMainVectorSymFailed(false);
+    if (!file) {
+      setMainSymText(null);
+      return;
+    }
+    try {
+      const txt = await file.text();
+      setMainSymText(txt);
+    } catch {
+      setMainSymText(null);
+    }
+  };
+
+  const handleMainFootprintFileChange = async (file: File | null) => {
+    setFootprintFile(file);
+    setMainVectorFpFailed(false);
+    if (!file) {
+      setMainFpText(null);
+      return;
+    }
+    try {
+      const txt = await file.text();
+      setMainFpText(txt);
+    } catch {
+      setMainFpText(null);
+    }
+  };
+
+  const handlePkgSymbolFileChange = async (localKey: string, file: File | null) => {
+    if (!file) {
+      updatePackageDraft(localKey, { symbolFile: null, symbolText: null });
+      return;
+    }
+    try {
+      const txt = await file.text();
+      updatePackageDraft(localKey, { symbolFile: file, symbolText: txt, clearSymbolFile: false });
+    } catch {
+      updatePackageDraft(localKey, { symbolFile: file, symbolText: null, clearSymbolFile: false });
+    }
+  };
+
+  const handlePkgFootprintFileChange = async (localKey: string, file: File | null) => {
+    if (!file) {
+      updatePackageDraft(localKey, { footprintFile: null, footprintText: null });
+      return;
+    }
+    try {
+      const txt = await file.text();
+      updatePackageDraft(localKey, { footprintFile: file, footprintText: txt });
+    } catch {
+      updatePackageDraft(localKey, { footprintFile: file, footprintText: null });
     }
   };
 
@@ -521,10 +689,21 @@ export default function AdminDashboard() {
     );
     
     setComponentImage(null);
+    setRawComponentImage(null);
+    setKeepOriginalBg(false);
+    setExistingComponentImageUrl(comp.component_image_url || null);
     setSymbolPreview(null);
     setFootprintPreview(null);
+    setExistingSymbolPreviewUrl(comp.symbol_preview_url || null);
+    setExistingFootprintPreviewUrl(comp.footprint_preview_url || null);
     setSymbolFile(null);
     setFootprintFile(null);
+    setMainSymText(null);
+    setMainFpText(null);
+    setExistingSymbolFileUrl(comp.symbol_file_url || null);
+    setExistingFootprintFileUrl(comp.footprint_file_url || null);
+    setMainVectorSymFailed(false);
+    setMainVectorFpFailed(false);
     setStepFile(null);
     setRemovedPackages([]);
     setMessage('');
@@ -565,10 +744,21 @@ export default function AdminDashboard() {
     setTags('');
     setSpecDrafts([]);
     setComponentImage(null);
+    setRawComponentImage(null);
+    setKeepOriginalBg(false);
+    setExistingComponentImageUrl(null);
     setSymbolPreview(null);
     setFootprintPreview(null);
+    setExistingSymbolPreviewUrl(null);
+    setExistingFootprintPreviewUrl(null);
     setSymbolFile(null);
     setFootprintFile(null);
+    setMainSymText(null);
+    setMainFpText(null);
+    setExistingSymbolFileUrl(null);
+    setExistingFootprintFileUrl(null);
+    setMainVectorSymFailed(false);
+    setMainVectorFpFailed(false);
     setStepFile(null);
     setExistingStepUrl(null);
     setClearMainStepFile(false);
@@ -1009,6 +1199,14 @@ export default function AdminDashboard() {
         <ImageCropModal
           imageSrc={cropImageSrc}
           aspectRatio={1}
+          mode={
+            cropTarget.type === 'symbolPreview' || cropTarget.type === 'packageSymbolPreview'
+              ? 'symbol'
+              : cropTarget.type === 'footprintPreview' || cropTarget.type === 'packageFootprintPreview'
+              ? 'footprint'
+              : 'photo'
+          }
+          initialKeepOriginalBg={cropTarget.type === 'componentImage' ? keepOriginalBg : false}
           onApply={handleCropApply}
           onCancel={() => {
             setCropTarget(null);
@@ -1509,61 +1707,225 @@ export default function AdminDashboard() {
 
             <div className="pt-6 border-t border-[#E6E5E0] grid grid-cols-1 md:grid-cols-3 gap-8">
               
-              {/* COMPONENT REAL PHOTO */}
-              <div className="col-span-1 flex flex-col">
-                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Component Real Photo (1:1)</label>
-                <div className="relative flex-1 bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-48 group hover:border-[#141413] transition-colors cursor-pointer">
-                  {componentImage ? (
-                    <img src={URL.createObjectURL(componentImage)} className="w-full h-full object-cover" alt="Component" />
+              {/* COMPONENT REAL PHOTO (AUTO-TRANSPARENT ON #F3F2EE) */}
+              <div className="col-span-1 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-[#6E6D68] tracking-wide uppercase">
+                    Component Photo (1:1)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#6E6D68] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={keepOriginalBg}
+                      onChange={(e) => handleToggleKeepOriginalBg(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#141413] rounded-sm"
+                    />
+                    <span>Keep original bg</span>
+                  </label>
+                </div>
+                <div className="relative flex-1 bg-[#F3F2EE] border border-dashed border-[#DCDAD2] rounded-sm flex items-center justify-center overflow-hidden h-52 p-4 group hover:border-[#141413] transition-colors">
+                  {isProcessingPhoto ? (
+                    <span className="text-[12px] font-medium text-[#6E6D68]">Auto-removing white background...</span>
+                  ) : componentImagePreviewUrl ? (
+                    <img
+                      src={componentImagePreviewUrl}
+                      className={`w-full h-full object-contain ${keepOriginalBg ? '' : 'mix-blend-multiply contrast-[1.03] brightness-[1.02]'}`}
+                      alt="Component live preview"
+                    />
                   ) : (
-                    <span className="text-[#6E6D68] font-medium text-sm group-hover:text-[#141413] text-center px-4">
-                      {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
+                    <span className="text-[#6E6D68] font-medium text-xs group-hover:text-[#141413] text-center px-4">
+                      {editingComponentId ? 'Upload new photo to overwrite' : 'Drop or select photo (auto-transparent PNG)'}
                     </span>
                   )}
-                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, { type: 'componentImage' })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </div>
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 text-center py-2 px-3 bg-[#141413] text-white text-[12px] font-medium rounded-sm cursor-pointer hover:opacity-90 transition-opacity">
+                    <span>Auto-Process Upload</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleDirectPhotoAutoProcess(f);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  <label className="py-2 px-3 bg-[#FAF9F7] border border-[#E6E5E0] text-[#141413] text-[12px] font-medium rounded-sm cursor-pointer hover:border-[#141413] transition-colors">
+                    <span>Crop</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleFileSelectForCrop(e, { type: 'componentImage' })}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-[#6E6D68]">
+                  Live preview on Warm Stone (#F3F2EE). Edge-connected white backdrop is auto-removed with 8% trim.
+                </p>
               </div>
 
-              {/* SYMBOL PREVIEW */}
-              <div className="col-span-1 flex flex-col">
-                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Symbol Preview (1:1)</label>
-                <div className="relative flex-1 bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-48 group hover:border-[#141413] transition-colors cursor-pointer">
-                  {symbolPreview ? (
-                    <img src={URL.createObjectURL(symbolPreview)} className="w-full h-full object-cover" alt="Symbol" />
+              {/* SYMBOL PREVIEW (LIVE VECTOR FIRST, OPTIONAL FALLBACK IMAGE) */}
+              <div className="col-span-1 flex flex-col gap-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label className="block text-sm font-medium text-[#6E6D68] tracking-wide uppercase">
+                    Symbol Preview
+                  </label>
+                  <span className="text-[11px] font-medium text-[#C84628]">
+                    {mainSymText || existingSymbolFileUrl ? 'Live Vector SVG' : 'Optional'}
+                  </span>
+                </div>
+                <div className="relative flex-1 bg-[#FAF9F7] border border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-52 p-3">
+                  {(mainSymText || existingSymbolFileUrl) && !mainVectorSymFailed ? (
+                    <KiCadVectorRenderer
+                      rawTextOverride={mainSymText}
+                      fileUrl={existingSymbolFileUrl}
+                      mode="symbol"
+                      partHint={mpn || name || undefined}
+                      isDark={false}
+                      showLabels={true}
+                      onError={mainVectorErrorSym}
+                    />
+                  ) : isProcessingSymPreview ? (
+                    <span className="text-[12px] font-medium text-[#6E6D68]">Styling symbol preview...</span>
+                  ) : symbolPreviewObjectUrl ? (
+                    <img
+                      src={symbolPreviewObjectUrl}
+                      className="w-full h-full object-contain mix-blend-multiply"
+                      alt="Symbol fallback preview"
+                    />
                   ) : (
-                    <span className="text-[#6E6D68] font-medium text-sm group-hover:text-[#141413] text-center px-4">
-                      {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
+                    <span className="text-[#6E6D68] font-medium text-xs text-center px-4">
+                      Auto-rendered as crisp Vector SVG once you attach .kicad_sym below
                     </span>
                   )}
-                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, { type: 'symbolPreview' })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </div>
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 text-center py-2 px-3 bg-[#FAF9F7] border border-[#E6E5E0] text-[#141413] text-[12px] font-medium rounded-sm cursor-pointer hover:border-[#141413] transition-colors">
+                    <span>Fallback Image (Optional)</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleDirectCadPreviewUpload(f, 'symbol');
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  <label className="py-2 px-3 bg-[#FAF9F7] border border-[#E6E5E0] text-[#141413] text-[12px] font-medium rounded-sm cursor-pointer hover:border-[#141413] transition-colors">
+                    <span>Crop</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleFileSelectForCrop(e, { type: 'symbolPreview' })}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-[#6E6D68]">
+                  Optional — auto-rendered as Vector SVG from .kicad_sym. Fallback images auto-style onto #FAF9F7.
+                </p>
               </div>
 
-              {/* FOOTPRINT PREVIEW */}
-              <div className="col-span-1 flex flex-col">
-                <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">Footprint Preview (1:1)</label>
-                <div className="relative flex-1 bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-48 group hover:border-[#141413] transition-colors cursor-pointer">
-                  {footprintPreview ? (
-                    <img src={URL.createObjectURL(footprintPreview)} className="w-full h-full object-cover" alt="Footprint" />
+              {/* FOOTPRINT PREVIEW (LIVE VECTOR FIRST, OPTIONAL FALLBACK IMAGE) */}
+              <div className="col-span-1 flex flex-col gap-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label className="block text-sm font-medium text-[#6E6D68] tracking-wide uppercase">
+                    Footprint Preview
+                  </label>
+                  <span className="text-[11px] font-medium text-[#C84628]">
+                    {mainFpText || existingFootprintFileUrl ? 'Live Vector SVG' : 'Optional'}
+                  </span>
+                </div>
+                <div className="relative flex-1 bg-[#141413] border border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-52 p-3">
+                  {(mainFpText || existingFootprintFileUrl) && !mainVectorFpFailed ? (
+                    <KiCadVectorRenderer
+                      rawTextOverride={mainFpText}
+                      fileUrl={existingFootprintFileUrl}
+                      mode="footprint"
+                      partHint={mpn || name || undefined}
+                      isDark={true}
+                      showLabels={true}
+                      pinNameMap={mainPinNameMap}
+                      onError={mainVectorErrorFp}
+                    />
+                  ) : isProcessingFpPreview ? (
+                    <span className="text-[12px] font-medium text-white/70">Styling footprint preview...</span>
+                  ) : footprintPreviewObjectUrl ? (
+                    <img
+                      src={footprintPreviewObjectUrl}
+                      className="w-full h-full object-contain"
+                      alt="Footprint fallback preview"
+                    />
                   ) : (
-                    <span className="text-[#6E6D68] font-medium text-sm group-hover:text-[#141413] text-center px-4">
-                      {editingComponentId ? 'Select new to overwrite' : 'Click to Select'}
+                    <span className="text-white/60 font-medium text-xs text-center px-4">
+                      Auto-rendered as crisp Vector SVG once you attach .kicad_mod below
                     </span>
                   )}
-                  <input type="file" accept="image/*" onChange={e => handleFileSelectForCrop(e, { type: 'footprintPreview' })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </div>
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 text-center py-2 px-3 bg-[#FAF9F7] border border-[#E6E5E0] text-[#141413] text-[12px] font-medium rounded-sm cursor-pointer hover:border-[#141413] transition-colors">
+                    <span>Fallback Image (Optional)</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleDirectCadPreviewUpload(f, 'footprint');
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  <label className="py-2 px-3 bg-[#FAF9F7] border border-[#E6E5E0] text-[#141413] text-[12px] font-medium rounded-sm cursor-pointer hover:border-[#141413] transition-colors">
+                    <span>Crop</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleFileSelectForCrop(e, { type: 'footprintPreview' })}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-[#6E6D68]">
+                  Optional — auto-rendered as Vector SVG from .kicad_mod. Fallback images auto-normalize onto #141413.
+                </p>
               </div>
             </div>
 
             <div className="pt-6 border-t border-[#E6E5E0] grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
                 <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">KiCad Symbol File (.kicad_sym)</label>
-                <input type="file" onChange={e => setSymbolFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] transition-colors cursor-pointer" />
+                <input
+                  type="file"
+                  accept=".kicad_sym,.lib"
+                  onChange={(e) => handleMainSymbolFileChange(e.target.files ? e.target.files[0] : null)}
+                  className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] transition-colors cursor-pointer"
+                />
+                {symbolFile ? (
+                  <p className="text-[11px] text-[#141413] font-medium mt-1.5 truncate">Live preview loaded: {symbolFile.name}</p>
+                ) : existingSymbolFileUrl ? (
+                  <p className="text-[11px] text-[#6E6D68] font-medium mt-1.5 truncate">Existing symbol file attached</p>
+                ) : null}
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-[#6E6D68] mb-3 tracking-wide uppercase">KiCad Footprint File (.kicad_mod)</label>
-                <input type="file" onChange={e => setFootprintFile(e.target.files ? e.target.files[0] : null)} className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] transition-colors cursor-pointer" />
+                <input
+                  type="file"
+                  accept=".kicad_mod"
+                  onChange={(e) => handleMainFootprintFileChange(e.target.files ? e.target.files[0] : null)}
+                  className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-3 text-[#6E6D68] text-sm file:mr-4 file:py-2 file:px-4 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] transition-colors cursor-pointer"
+                />
+                {footprintFile ? (
+                  <p className="text-[11px] text-[#141413] font-medium mt-1.5 truncate">Live preview loaded: {footprintFile.name}</p>
+                ) : existingFootprintFileUrl ? (
+                  <p className="text-[11px] text-[#6E6D68] font-medium mt-1.5 truncate">Existing footprint file attached</p>
+                ) : null}
               </div>
 
               <div>
@@ -1724,21 +2086,41 @@ export default function AdminDashboard() {
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          {/* Package Footprint Preview (Crop Supported) */}
+                          {/* Package Footprint Preview (Live Vector SVG First, Optional Fallback Image) */}
                           <div>
-                            <label className="block text-xs font-medium text-[#6E6D68] mb-2 uppercase tracking-wide">
-                              Footprint Preview Image (1:1)
-                            </label>
-                            <div className="relative bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-36 group hover:border-[#141413] transition-colors cursor-pointer">
-                              {fpPreviewSrc ? (
+                            <div className="flex items-baseline justify-between gap-2 mb-2">
+                              <label className="block text-xs font-medium text-[#6E6D68] uppercase tracking-wide">
+                                Footprint Preview (Optional Fallback)
+                              </label>
+                              {(pkg.footprintText || pkg.existing_footprint_file_url) && (
+                                <span className="text-[10px] font-medium text-[#C84628]">Live Vector SVG</span>
+                              )}
+                            </div>
+                            <div className="relative bg-[#141413] border border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-40 p-2 group hover:border-[#141413] transition-colors cursor-pointer">
+                              {pkg.footprintText || pkg.existing_footprint_file_url ? (
+                                <KiCadVectorRenderer
+                                  rawTextOverride={pkg.footprintText}
+                                  fileUrl={pkg.existing_footprint_file_url}
+                                  mode="footprint"
+                                  partHint={mpn || name || undefined}
+                                  isDark={true}
+                                  showLabels={true}
+                                  pinNameMap={
+                                    pkg.symbolText
+                                      ? extractPinNameMap(pkg.symbolText, mpn || name || undefined)
+                                      : mainPinNameMap
+                                  }
+                                  onError={noopVectorError}
+                                />
+                              ) : fpPreviewSrc ? (
                                 <img
                                   src={fpPreviewSrc}
                                   className="w-full h-full object-contain p-2"
                                   alt={`${pkg.package_name || 'Package'} Footprint`}
                                 />
                               ) : (
-                                <span className="text-[#6E6D68] font-medium text-xs group-hover:text-[#141413] text-center px-4">
-                                  Click to Select &amp; Crop
+                                <span className="text-white/60 font-medium text-xs text-center px-4">
+                                  Auto-rendered from .kicad_mod (or click for fallback image)
                                 </span>
                               )}
                               <input
@@ -1765,15 +2147,16 @@ export default function AdminDashboard() {
                                 type="file"
                                 accept=".kicad_mod"
                                 onChange={(e) =>
-                                  updatePackageDraft(pkg.localKey, {
-                                    footprintFile: e.target.files ? e.target.files[0] : null,
-                                  })
+                                  handlePkgFootprintFileChange(
+                                    pkg.localKey,
+                                    e.target.files ? e.target.files[0] : null
+                                  )
                                 }
                                 className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-2.5 text-[#6E6D68] text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] cursor-pointer"
                               />
                               {pkg.footprintFile ? (
                                 <p className="text-[11px] text-[#141413] font-medium mt-1.5 truncate">
-                                  Selected: {pkg.footprintFile.name}
+                                  Live preview loaded: {pkg.footprintFile.name}
                                 </p>
                               ) : pkg.existing_footprint_file_url ? (
                                 <p className="text-[11px] text-[#6E6D68] font-medium mt-1.5 truncate">
@@ -1856,16 +2239,26 @@ export default function AdminDashboard() {
                                   </button>
                                 )}
                               </div>
-                              <div className="relative bg-[#FFFFFF] border-2 border-dashed border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-24 group hover:border-[#141413] transition-colors cursor-pointer">
-                                {symPreviewSrc ? (
+                              <div className="relative bg-[#FAF9F7] border border-[#E6E5E0] rounded-sm flex items-center justify-center overflow-hidden h-28 group hover:border-[#141413] transition-colors cursor-pointer p-2">
+                                {pkg.symbolText || (!pkg.clearSymbolFile && pkg.existing_symbol_file_url) ? (
+                                  <KiCadVectorRenderer
+                                    rawTextOverride={pkg.symbolText}
+                                    fileUrl={pkg.clearSymbolFile ? null : pkg.existing_symbol_file_url}
+                                    mode="symbol"
+                                    partHint={mpn || name || undefined}
+                                    isDark={false}
+                                    showLabels={true}
+                                    onError={noopVectorError}
+                                  />
+                                ) : symPreviewSrc ? (
                                   <img
                                     src={symPreviewSrc}
-                                    className="w-full h-full object-contain p-1.5"
+                                    className="w-full h-full object-contain p-1.5 mix-blend-multiply"
                                     alt={`${pkg.package_name || 'Package'} Symbol`}
                                   />
                                 ) : (
                                   <span className="text-[#6E6D68] font-medium text-xs text-center px-3">
-                                    Inherits main symbol (click to override)
+                                    Inherits main symbol (auto-vector from .kicad_sym)
                                   </span>
                                 )}
                                 <input
@@ -1893,6 +2286,7 @@ export default function AdminDashboard() {
                                     onClick={() =>
                                       updatePackageDraft(pkg.localKey, {
                                         symbolFile: null,
+                                        symbolText: null,
                                         clearSymbolFile: true,
                                       })
                                     }
@@ -1906,10 +2300,10 @@ export default function AdminDashboard() {
                                 type="file"
                                 accept=".kicad_sym,.lib"
                                 onChange={(e) =>
-                                  updatePackageDraft(pkg.localKey, {
-                                    symbolFile: e.target.files ? e.target.files[0] : null,
-                                    clearSymbolFile: false,
-                                  })
+                                  handlePkgSymbolFileChange(
+                                    pkg.localKey,
+                                    e.target.files ? e.target.files[0] : null
+                                  )
                                 }
                                 className="w-full bg-[#FFFFFF] border border-[#E6E5E0] rounded-sm p-2.5 text-[#6E6D68] text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-medium file:bg-[#FAF9F7] file:text-[#141413] hover:file:bg-[#FAF9F7] cursor-pointer"
                               />
@@ -2012,9 +2406,9 @@ export default function AdminDashboard() {
                 return (
                   <div key={comp.id} className="p-5 rounded-sm border border-[#E6E5E0] bg-[#FFFFFF] hover:bg-[#FFFFFF] hover:border-[#E6E5E0] transition-colors flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0 flex-1">
-                      <div className="w-16 h-16 rounded-sm bg-[#FFFFFF] border border-[#E6E5E0] overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
+                      <div className="w-16 h-16 rounded-sm bg-[#F3F2EE] border border-[#E6E5E0] overflow-hidden flex-shrink-0 flex items-center justify-center p-1.5">
                         {comp.component_image_url ? (
-                          <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain mix-blend-multiply" />
+                          <img src={comp.component_image_url} alt={comp.name} className="w-full h-full object-contain mix-blend-multiply contrast-[1.03] brightness-[1.02]" />
                         ) : (
                           <span className="text-2xl">📦</span>
                         )}

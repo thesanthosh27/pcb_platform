@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import Link from 'next/link';
-import { ClipMaskReveal, RollerText } from '@/components/KineticMotion';
+import { motion } from 'framer-motion';
+import { ClipMaskReveal, KINETIC_EASE, MagneticButton, RollerText, SlideTabBar } from '@/components/KineticMotion';
 
 function sanitizeFileName(originalName: string): string {
   const lastDot = originalName.lastIndexOf('.');
@@ -170,31 +170,34 @@ export default function RequestComponentPage() {
             </h1>
           </ClipMaskReveal>
 
-          <div role="tablist" aria-label="Request type" className="flex items-center gap-6 border-b border-outline">
-            <span
-              role="tab"
-              aria-selected="true"
-              className="pb-3 border-b-2 border-on-surface text-on-surface font-label text-[13px] font-medium whitespace-nowrap"
-            >
-              Component Request
-            </span>
-            <Link
-              href="/request/project"
-              role="tab"
-              aria-selected="false"
-              className="pb-3 border-b-2 border-transparent text-on-surface-variant hover:text-on-surface font-label text-[13px] font-medium transition-colors duration-100 whitespace-nowrap"
-            >
-              PCB Project Request
-            </Link>
+          <div className="border-b border-outline">
+            <SlideTabBar
+              layoutId="request-mode-underline"
+              ariaLabel="Request type"
+              tabs={[
+                { label: 'Component Request', href: '/request/component', active: true },
+                { label: 'PCB Project Request', href: '/request/project', active: false },
+              ]}
+            />
           </div>
 
-          <p className="font-body text-[14px] leading-[20px] text-on-surface-variant text-pretty">
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.12, ease: KINETIC_EASE }}
+            className="font-body text-[14px] leading-[20px] text-on-surface-variant text-pretty"
+          >
             Verified schematic symbols, IPC-7351 footprints, and 3D STEP models are typically delivered within 48 hours of datasheet review. Provide a datasheet URL or upload a reference file.
-          </p>
+          </motion.p>
         </div>
 
         {/* Right 7 Columns: Uncluttered Open Form */}
-        <div className="lg:col-span-7 lg:col-start-6">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.1, ease: KINETIC_EASE }}
+          className="lg:col-span-7 lg:col-start-6"
+        >
           {statusMessage && (
             <div
               className={`mb-6 px-4 py-3 border text-[13px] rounded-sm ${
@@ -327,16 +330,18 @@ export default function RequestComponentPage() {
             </label>
 
             <div className="pt-2">
-              <button
-                type="submit"
-                disabled={loading}
-                className="group inline-flex items-center justify-center px-6 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-50"
-              >
-                <RollerText>{loading ? 'Submitting...' : 'Submit request'}</RollerText>
-              </button>
+              <MagneticButton className="inline-block">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="group inline-flex items-center justify-center px-6 py-3 bg-primary text-on-primary rounded-sm font-label text-[14px] font-medium hover:opacity-90 transition-opacity duration-100 disabled:opacity-50"
+                >
+                  <RollerText>{loading ? 'Submitting...' : 'Submit request'}</RollerText>
+                </button>
+              </MagneticButton>
             </div>
           </form>
-        </div>
+        </motion.div>
       </div>
     </main>
   );
